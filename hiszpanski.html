@@ -548,7 +548,7 @@ const SENT=SENT_RAW.split('\n').map(l=>{const [es,pl,lv]=l.split('|');const m=es
 // ====================== STAN + ZAPIS ======================
 function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan'},days:{},dlg:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
 let S=defState(); const keyIdx={};
-let DB=null,UID=null,SM=null,DLS=null,saveState='pend',localOnly=true,loadNote='';
+let DB=null,UID=null,SM=null,DLS=null,saveState='load',localOnly=true,loadNote='',errNote='',cloudPending=true;
 const dirty=new Set(); const CH=250; let tmSave=null,flushing=false,failTimer=null,knownChunks=0;
 const LS_KEY='es_diario_v1';
 function reindex(){Object.keys(keyIdx).forEach(k=>delete keyIdx[k]);S.cards.forEach(c=>{if(c.key)keyIdx[c.key]=c})}
@@ -574,18 +574,18 @@ async function flush(){
       try{ await writeDoc(k,docData(k)); dirty.delete(k); }
       catch(e){ setStatus('err'); failTimer=setTimeout(flush,15000); return; }
     }
-    setStatus(DB?'ok':'local');
+    setStatus(cloudPending?'load':DB?'ok':'local');
   } finally{flushing=false}
 }
 function flushNow(){clearTimeout(tmSave);return flush()}
 const prog=s=>s?((s.planDay||0)*1e7+Object.values(s.days||{}).reduce((a,d)=>a+(d.sec||0),0)+((s.cards||[]).length)):-1;
 async function loadAll(){
-  let local=null; try{local=JSON.parse(localStorage.getItem(LS_KEY)||'null')}catch{}
+  const local=S;
   let cloud=null;
   if(DB){
     for(let attempt=0;attempt<2&&!cloud;attempt++){
       try{
-        const snap=await withTimeout(DB.collection('data/users/'+UID).get(),12000);
+        const snap=await withTimeout(DB.collection('data/users/'+UID).get(),8000);
         const docs={};snap.docs.forEach(d=>{docs[d.id]=d.data()});
         if(docs.core){
           const chunks=Object.keys(docs).filter(k=>k.startsWith('cards_')).sort((a,b)=>+a.split('_')[1]-+b.split('_')[1]);
@@ -601,7 +601,7 @@ async function loadAll(){
   else S=defState();
   S.settings={...defState().settings,...S.settings};
   reindex();
-  localOnly=!DB;
+  localOnly=!DB;cloudPending=false;
   setStatus(DB?'ok':'local');
   if(dirty.size)saveSoon();
 }
@@ -772,17 +772,19 @@ function delegate(body,map){body.onclick=e=>{const b=e.target.closest('[data-q]'
 // ====================== NAWIGACJA / NAGŁÓWEK ======================
 const views={today:vToday,plan:vPlan,cards:vCards,practice:vPractice,sofia:vSofia};
 function go(t){TAB=t;try{history.replaceState(null,'','#'+t)}catch{}render();window.scrollTo(0,0)}
+function showErr(m){errNote='Błąd aplikacji: '+String(m).slice(0,240)+' — zrób zrzut ekranu i wyślij mi.';try{updateHeader()}catch{}}
 function render(){
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB));
-  views[TAB]($('#main'));updateHeader();
+  try{views[TAB]($('#main'))}catch(e){$('#main').innerHTML='<div class="card col"><h2>Coś poszło nie tak</h2><p class="mut">'+esc(e&&e.message)+'</p><button class="btn pri" data-a="reload">Spróbuj ponownie</button></div>';showErr(e&&e.message)}
+  try{updateHeader()}catch{}
 }
 function updateHeader(){
   const st=streak(),sec=S.days[todayS()]?.sec||0,due=dueCards().length;
-  const stat={ok:['Zapisano','ok'],pend:['Zapisuję…',''],err:['Błąd zapisu','bad'],local:['Tylko lokalnie','acc']}[saveState]||['',''];
+  const stat={ok:['Zapisano','ok'],pend:['Zapisuję…',''],err:['Błąd zapisu','bad'],local:['Tylko lokalnie','acc'],load:['Łączę…','']}[saveState]||['',''];
   const ch=$('#chips');if(!ch)return;
   ch.innerHTML=`<span class="chip ${doneToday()?'ok':''}">Seria <b>${st}</b></span><span class="chip">Dziś <b>${Math.round(sec/60)}</b> min</span><span class="chip ${stat[1]}">${stat[0]}</span>`;
   const dd=$('#dueDot');if(dd){dd.hidden=!due;dd.textContent=due>99?'99+':due}
-  const bn=$('#banner');if(bn){const t=loadNote||(saveState==='err'?'Nie udało się zapisać w magazynie Claude. Ponowię próbę za chwilę; możesz też zrobić eksport JSON w ustawieniach (⚙).':'');bn.innerHTML=t?`<div>${esc(t)}</div>`:''}
+  const bn=$('#banner');if(bn){const t=errNote||loadNote||(saveState==='err'?'Nie udało się zapisać w magazynie Claude. Ponowię próbę za chwilę; możesz też zrobić eksport JSON w ustawieniach (⚙).':'');bn.innerHTML=t?`<div>${esc(t)}</div>`:''}
 }
 
 // ====================== DZIŚ ======================
@@ -1312,20 +1314,27 @@ setInterval(()=>{if(document.hidden||Date.now()-lastAct>45000)return;const d=day
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNow()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f)f(b,e)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(views[h]&&h!==TAB){TAB=h;render()}});
+addEventListener('error',e=>showErr(e.message));
+addEventListener('unhandledrejection',e=>showErr((e.reason&&e.reason.message)||e.reason));
+A.reload=()=>{TAB='today';render()};
 async function boot(){
+  // 1) interfejs od razu, z lokalnej kopii
+  try{const l=JSON.parse(localStorage.getItem(LS_KEY)||'null');if(l){S={...defState(),...l};S.settings={...defState().settings,...S.settings};reindex()}}catch{}
+  const h0=location.hash.slice(1);TAB=views[h0]?h0:'today';
+  render();
+  // 2) usługi Claude i chmura w tle
   const cl=window.claude;
   if(cl&&typeof cl.use==='function'){
     cl.use('sample').then(s=>{SM=s;if(TAB==='sofia'&&$('#ov').hidden)render()}).catch(()=>{});
     cl.use('downloads').then(d=>{DLS=d}).catch(()=>{});
     try{
-      const [db,user]=await Promise.race([Promise.all([cl.use('db'),cl.use('user')]),sleep(11000).then(()=>[null,null])]);
-      if(db&&user){UID=await user.id();if(UID)DB=db}
+      const [db,user]=await Promise.race([Promise.all([cl.use('db'),cl.use('user')]),sleep(8000).then(()=>[null,null])]);
+      if(db&&user){UID=await withTimeout(user.id(),5000);if(UID)DB=db}
     }catch{}
   }
-  await loadAll();
+  try{await loadAll()}catch(e){cloudPending=false;showErr('wczytywanie: '+(e&&e.message));setStatus('local')}
   dirty.add('core');saveSoon();
-  const h=location.hash.slice(1);TAB=views[h]?h:'today';
-  render();
+  if($('#ov').hidden)render();else toast('Postęp z chmury wczytany');
 }
 boot();
 
