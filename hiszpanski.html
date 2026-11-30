@@ -2,19 +2,21 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Układ: jedna kolumna (max 640px), sticky nagłówek, dolna nawigacja, pełnoekranowy overlay na quizy/fiszki. Dark-only. */
-:root{--bg:#0e1116;--bg2:#141922;--card:#181e29;--card2:#202838;--line:#262f3d;--fg:#e7eaf0;--mut:#8f99a8;--acc:#e9b44c;--acc-ink:#1b1406;--ok:#58c08a;--bad:#e2655d;--info:#6ea6ea;--r:12px;color-scheme:dark}
+:root{--bg:#0e1116;--bg2:#141922;--card:#181e29;--card2:#202838;--line:#262f3d;--fg:#e7eaf0;--mut:#8f99a8;--acc:#74c0fc;--acc-ink:#05202f;--ok:#58c08a;--bad:#e2655d;--info:#6ea6ea;--r:12px;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:70;background:var(--bg)}
 #app{max-width:640px;margin:0 auto;padding-bottom:92px}
-header#top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+header#top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:10px;height:58px;flex:none;border-bottom:1px solid var(--line)}
 .brand{font-weight:700;letter-spacing:.2px;margin-right:auto}
-#chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+#chips{display:flex;gap:6px;flex-wrap:nowrap;align-items:center;justify-content:flex-end;min-width:0;overflow:hidden}
 .chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
 .chip b{color:var(--fg);font-weight:600}
-.chip.ok{color:var(--ok);border-color:#2b5a45}.chip.bad{color:var(--bad);border-color:#6a3430}.chip.acc{color:var(--acc);border-color:#6b5628}
+.chip.ok{color:var(--ok);border-color:#2b5a45}.chip.bad{color:var(--bad);border-color:#6a3430}.chip.acc{color:var(--acc);border-color:#2f5f86}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none;border:0;padding:0}.sdot.ok{background:var(--ok)}.sdot.pend,.sdot.load{background:var(--info)}.sdot.err{background:var(--bad)}.sdot.local{background:#e9b44c}
+body.typing #nav{display:none}body.typing .composer{bottom:0}
 button{font:inherit;color:inherit;cursor:pointer}
 .ico{background:none;border:1px solid var(--line);border-radius:10px;width:40px;height:40px;font-size:18px;color:var(--mut)}
 #banner:empty{display:none}
@@ -782,7 +784,7 @@ function updateHeader(){
   const st=streak(),sec=S.days[todayS()]?.sec||0,due=dueCards().length;
   const stat={ok:['Zapisano','ok'],pend:['Zapisuję…',''],err:['Błąd zapisu','bad'],local:['Tylko lokalnie','acc'],load:['Łączę…','']}[saveState]||['',''];
   const ch=$('#chips');if(!ch)return;
-  ch.innerHTML=`<span class="chip ${doneToday()?'ok':''}">Seria <b>${st}</b></span><span class="chip">Dziś <b>${Math.round(sec/60)}</b> min</span><span class="chip ${stat[1]}">${stat[0]}</span>`;
+  ch.innerHTML=`<span class="chip ${doneToday()?'ok':''}">Seria <b>${st}</b></span><span class="chip">Dziś <b>${Math.round(sec/60)}</b> min</span><button class="sdot ${saveState}" data-a="status" data-t="${esc(stat[0])}" aria-label="Status zapisu: ${esc(stat[0])}"></button>`;
   const dd=$('#dueDot');if(dd){dd.hidden=!due;dd.textContent=due>99?'99+':due}
   const bn=$('#banner');if(bn){const t=errNote||loadNote||(saveState==='err'?'Nie udało się zapisać w magazynie Claude. Ponowię próbę za chwilę; możesz też zrobić eksport JSON w ustawieniach (⚙).':'');bn.innerHTML=t?`<div>${esc(t)}</div>`:''}
 }
@@ -822,6 +824,7 @@ function vToday(m){
 }
 const A={};
 A.tab=b=>go(b.dataset.t);
+A.status=b=>toast('Zapis: '+b.dataset.t);
 A.mode=b=>{S.settings.mode=+b.dataset.v;touch('core');render()};
 A.spk=b=>speak(b.dataset.t);
 A.ovclose=()=>{const f=OVCANCEL;closeOv();f&&f()};
@@ -898,7 +901,8 @@ function errSentence(s){const r=errCard({key:'s:'+fold(norm(s.es)),es:s.es,pl:s.
 function recQ(key,ok){const q=S.qs[key]||(S.qs[key]={n:0,ok:0});q.n++;if(ok)q.ok++;touch('core')}
 const CHARS='áéíóúñü¿¡'.split('');
 const inputRow=es=>`<input id="qin" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Wpisz odpowiedź…">${es?`<div class="chars">${CHARS.map(c=>`<button data-q="ch" data-c="${c}" type="button">${c}</button>`).join('')}</div>`:''}`;
-function bindInput(ctx,check){const inp=$('#qin');if(!inp)return;inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}});setTimeout(()=>{try{inp.focus()}catch{}},50);
+function bindInput(ctx,check){const inp=$('#qin');if(!inp)return;inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}});
+  try{if(!matchMedia('(pointer:coarse)').matches)setTimeout(()=>inp.focus(),50)}catch{} // na telefonie nie wymuszam klawiatury
   ctx.map.ch=b=>{const s=inp.selectionStart??inp.value.length;inp.value=inp.value.slice(0,s)+b.dataset.c+inp.value.slice(inp.selectionEnd??s);inp.focus();const p=s+1;try{inp.setSelectionRange(p,p)}catch{}}}
 const R={};
 R.abcd=(q,ctx)=>{
@@ -974,7 +978,7 @@ function runQuiz(qs,opt={}){
   const ov=openOv({onCancel:()=>{}});let i=0,ok=0,wrongList=[],added=0;
   function next(){
     if(i>=qs.length)return fin();
-    const q=qs[i];ov.bar(i/qs.length);ov.cnt(`${i+1}/${qs.length}`);
+    const q=qs[i];ov.bar(i/qs.length);ov.cnt(`${i+1}/${qs.length}`);$('#ov').scrollTop=0;
     ov.body.innerHTML='<div id="qarea" class="col"></div><div id="qfb" class="col"></div>';
     const area=$('#qarea'),ctx={body:area,map:{},locked:false,done(correct,html,skip){
       if(ctx.locked)return;ctx.locked=true;
@@ -982,7 +986,7 @@ function runQuiz(qs,opt={}){
       if(correct)ok++;else{wrongList.push(q);if(!skip){const r=onWrong(q);if(r&&r.isNew)added++}}
       $('#qfb').innerHTML=`<div class="fb ${correct?'good':'wrong'}"><b>${correct?'Dobrze!':'Niepoprawnie.'}</b> ${html||''}${!correct?'<div class="tiny mut" style="margin-top:4px">Dodano do fiszek do powtórki.</div>':''}</div><button class="btn pri full" data-q="next">${i+1<qs.length?'Dalej':'Zobacz wynik'}</button>`;
       ctx.map.next=()=>{i++;next()};
-      window.scrollTo(0,document.body.scrollHeight);$('#ov').scrollTo?.(0,$('#ov').scrollHeight);
+      try{$('[data-q="next"]',ctx.body.parentNode)?.scrollIntoView({block:'nearest'})}catch{}
     }};
     R[q.t](q,ctx);
     // jedno delegowanie na całość
@@ -1056,7 +1060,10 @@ function vCards(m){
     ${decks.map(d=>`<div class="row"><div class="sp"><b>${LVN[d.lv]}</b> <span class="small mut">${d.total} słówek · w fiszkach: ${d.have}</span></div><button class="btn sm" data-a="adddeck" data-lv="${d.lv}" ${d.have>=d.total?'disabled':''}>Dodaj brakujące (${d.total-d.have})</button></div>`).join('')}</div>
   <div class="col"><div class="seg" id="cf">${[['all','Wszystkie'],['due','Do powtórki'],['own','Własne'],['err','Błędy']].map(([k,t])=>`<button data-a="cfilter" data-v="${k}" class="${cFilter===k?'on':''}">${t}</button>`).join('')}</div>
     <input id="csearch" placeholder="Szukaj…" value="${esc(cQuery)}" autocomplete="off"><div id="clist" class="col"></div></div>`;
-  $('#csearch').addEventListener('input',e=>{cQuery=e.target.value;paintCards()});
+  const cs=$('#csearch');
+  cs.addEventListener('focus',()=>{const l=$('#clist');if(l)l.style.minHeight=l.offsetHeight+'px'}); // lista nie skraca się pod palcem
+  cs.addEventListener('blur',()=>{const l=$('#clist');if(l)l.style.minHeight=''});
+  cs.addEventListener('input',e=>{cQuery=e.target.value;paintCards()});
   paintCards();
 }
 function paintCards(){
@@ -1187,25 +1194,34 @@ function turnsFor(chat){
 }
 function vSofia(m){
   if(!SM){m.innerHTML=`<div class="card col"><h2>Sofia</h2><p class="mut">Rozmowa z Sofią korzysta z Claude'a wbudowanego w artifact. W tym widoku jest niedostępna (otwórz artifact w Claude i zezwól na użycie Claude'a). Reszta aplikacji działa normalnie.</p></div>`;return}
-  const chat=curChat(false),mode=chat?chat.mode:'free',scene=chat?chat.scene:'cafe';
-  const hist=S.chats.slice().reverse();
+  const draft=$('#chin')?$('#chin').value:'';
   m.innerHTML=`
-  <div class="card col"><div class="row"><h2 class="sp">Sofia · ${LVN[curLevel()]}</h2><button class="btn sm" data-a="newchat">Nowa rozmowa</button></div>
-    <div class="seg"><button data-a="smode" data-v="free" class="${mode==='free'?'on':''}">Swobodna</button><button data-a="smode" data-v="scene" class="${mode==='scene'?'on':''}">Scenka</button><button data-a="smode" data-v="strict" class="${mode==='strict'?'on':''}">Ostro</button></div>
-    ${mode==='scene'?`<select id="scenesel">${SCENES.map(s=>`<option value="${s.id}" ${s.id===scene?'selected':''}>${esc(s.t)}</option>`).join('')}</select>`:''}
-    ${mode==='strict'?'<div class="small mut">Sofia poprawia wszystko: gramatykę, akcenty, interpunkcję i styl.</div>':''}
-    ${hist.length>1?`<select id="chatsel">${hist.map(c=>`<option value="${c.id}" ${chat&&c.id===chat.id?'selected':''}>${new Date(c.ts).toLocaleDateString('pl-PL')} · ${{free:'swobodna',scene:'scenka',strict:'ostro'}[c.mode]} · ${c.msgs.filter(x=>x.r==='u'&&!x.hid).length} wiad.</option>`).join('')}</select>`:''}
-    ${GOAL?`<div class="fb ${GOAL.got>=GOAL.need?'good':''}"><b>Cel sesji:</b> ${Math.min(GOAL.got,GOAL.need)}/${GOAL.need} wypowiedzi ${GOAL.got>=GOAL.need?'— zaliczone! <button class="btn sm pri" data-a="tab" data-t="today">Wróć do Dziś</button>':'po hiszpańsku'}</div>`:''}
-  </div>
+  <div class="card col" id="stop">${sofiaTop()}</div>
   <div class="msgs" id="msgs"></div>
   <div class="composer"><div class="chars" id="schars">${CHARS.map(c=>`<button data-a="schar" data-c="${c}" type="button">${c}</button>`).join('')}</div>
     <div class="row wrap"><button class="btn sm ghost" data-a="shelp">Podpowiedz odpowiedź</button><button class="btn sm ghost" data-a="sphrase" data-t="No entiendo. ¿Puedes decirlo más fácil?">No entiendo</button><button class="btn sm ghost" data-a="sphrase" data-t="¿Qué significa ">Co znaczy…</button></div>
     <div class="row"><textarea id="chin" rows="2" placeholder="Escribe en español…" autocapitalize="sentences"></textarea><button class="btn pri" data-a="ssend">Wyślij</button></div></div>`;
-  const sel=$('#scenesel');if(sel)sel.addEventListener('change',e=>{const c=curChat(true);c.scene=e.target.value;touch('chat')});
-  const cs=$('#chatsel');if(cs)cs.addEventListener('change',e=>{curChatId=+e.target.value;vSofia($('#main'))});
-  const inp=$('#chin');inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();A.ssend()}});
+  const inp=$('#chin');inp.value=draft;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();A.ssend()}});
   paintChat();
 }
+function sofiaTop(){
+  const chat=curChat(false),mode=chat?chat.mode:'free',scene=chat?chat.scene:'cafe';
+  const hist=S.chats.slice().reverse();
+  return `<div class="row"><h2 class="sp">Sofia · ${LVN[curLevel()]}</h2><button class="btn sm" data-a="newchat">Nowa rozmowa</button></div>
+    <div class="seg"><button data-a="smode" data-v="free" class="${mode==='free'?'on':''}">Swobodna</button><button data-a="smode" data-v="scene" class="${mode==='scene'?'on':''}">Scenka</button><button data-a="smode" data-v="strict" class="${mode==='strict'?'on':''}">Ostro</button></div>
+    ${mode==='scene'?`<select id="scenesel">${SCENES.map(s=>`<option value="${s.id}" ${s.id===scene?'selected':''}>${esc(s.t)}</option>`).join('')}</select>`:''}
+    ${mode==='strict'?'<div class="small mut">Sofia poprawia wszystko: gramatykę, akcenty, interpunkcję i styl.</div>':''}
+    ${hist.length>1?`<select id="chatsel">${hist.map(c=>`<option value="${c.id}" ${chat&&c.id===chat.id?'selected':''}>${new Date(c.ts).toLocaleDateString('pl-PL')} · ${{free:'swobodna',scene:'scenka',strict:'ostro'}[c.mode]} · ${c.msgs.filter(x=>x.r==='u'&&!x.hid).length} wiad.</option>`).join('')}</select>`:''}
+    ${GOAL?`<div class="fb ${GOAL.got>=GOAL.need?'good':''}"><b>Cel sesji:</b> ${Math.min(GOAL.got,GOAL.need)}/${GOAL.need} wypowiedzi ${GOAL.got>=GOAL.need?'— zaliczone! <button class="btn sm pri" data-a="tab" data-t="today">Wróć do Dziś</button>':'po hiszpańsku'}</div>`:''}`;
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='scenesel'){const c=curChat(true);c.scene=e.target.value;touch('chat')}
+  else if(e.target.id==='chatsel'){curChatId=+e.target.value;vSofia($('#main'))}
+});
+// klawiatura: chowam dolną nawigację, żeby nie skakała nad klawiaturą
+let typTm=null;
+document.addEventListener('focusin',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='checkbox'&&e.target.type!=='file'){clearTimeout(typTm);document.body.classList.add('typing')}});
+document.addEventListener('focusout',()=>{clearTimeout(typTm);typTm=setTimeout(()=>document.body.classList.remove('typing'),120)});
 function msgHTML(m,mi){
   if(m.r==='u'){if(m.hid)return '';return `<div class="msg u">${esc(m.t)}</div>`}
   const k=m.k||{};let fix='';
@@ -1244,7 +1260,7 @@ async function sofiaSend(text,meta,isHelp){
   chatErr=null;await sofiaCall(c,!isHelp);
 }
 async function sofiaCall(chat,count){
-  chatBusy=true;paintChat();window.scrollTo(0,document.body.scrollHeight);
+  chatBusy=true;paintChat();{const l=$('#msgs')&&$('#msgs').lastElementChild;try{l&&l.scrollIntoView({block:'end'})}catch{}}
   try{
     const obj=await SM.json(turnsFor(chat),{cache:false,modelTier:S.settings.fast?'quick':'default'});
     if(!obj||typeof obj!=='object'||!obj.sofia)throw {code:'invalid_json',text:JSON.stringify(obj||'')};
@@ -1257,7 +1273,11 @@ async function sofiaCall(chat,count){
     const code=e&&e.code;
     if(code==='invalid_json'&&e.text){chat.msgs.push({r:'s',raw:e.text,k:null,t:e.text,q:'',pl:'',w:[]});touch('chat')}
     else chatErr={t:{not_granted:'Zezwól na użycie Claude\'a w tym artifacie, żeby rozmawiać z Sofią.',rate_limited:'Za dużo zapytań naraz lub limit użycia. Odczekaj chwilę i spróbuj ponownie.',sampling_disabled:'Claude jest niedostępny dla tego konta.',session_expired:'Sesja wygasła — zaloguj się ponownie w Claude.',refused:'Sofia odmówiła odpowiedzi na tę wiadomość. Spróbuj inaczej sformułować.',cancelled:'Anulowano.'}[code]||'Coś poszło nie tak po stronie Claude\'a. Spróbuj ponownie.',retry:!['not_granted','sampling_disabled','refused'].includes(code)};
-  }finally{chatBusy=false;if(TAB==='sofia'){const keep=$('#chin')?.value;vSofia($('#main'));if(keep)$('#chin').value=keep;window.scrollTo(0,document.body.scrollHeight)}else updateHeader()}
+  }finally{chatBusy=false;
+    if(TAB==='sofia'&&$('#msgs')){ // odświeżam tylko górną kartę i wiadomości; pole wpisywania zostaje (klawiatura się nie zamyka)
+      const st=$('#stop');if(st)st.innerHTML=sofiaTop();paintChat();
+      const last=$('#msgs').lastElementChild;try{last&&last.scrollIntoView({block:'end'})}catch{}
+    } else updateHeader()}
 }
 
 // ====================== USTAWIENIA / BACKUP ======================
