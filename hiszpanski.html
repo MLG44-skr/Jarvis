@@ -586,7 +586,7 @@ async function loadAll(){
     for(let attempt=0;attempt<2&&!cloud;attempt++){
       try{
         const snap=await withTimeout(DB.collection('data/users/'+UID).get(),8000);
-        const docs={};snap.docs.forEach(d=>{docs[d.id]=d.data()});
+        const docs={};snap.docs.forEach(d=>{docs[d.id]=clone(d.data())}); // dane z db są zamrożone — kopia głęboka
         if(docs.core){
           const chunks=Object.keys(docs).filter(k=>k.startsWith('cards_')).sort((a,b)=>+a.split('_')[1]-+b.split('_')[1]);
           cloud={...docs.core,cards:chunks.flatMap(k=>docs[k].list||[]),chats:(docs.chat&&docs.chat.chats)||[]};
