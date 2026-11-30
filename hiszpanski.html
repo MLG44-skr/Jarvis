@@ -116,6 +116,8 @@ details>summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 .dots{display:flex;gap:6px;flex-wrap:wrap}
 .dotd{width:18px;height:18px;border-radius:5px;background:#1b2230;display:block}
 .dotd.part{background:#2b4a3b}.dotd.on{background:var(--ok)}.dotd.now{outline:1.5px solid var(--fg);outline-offset:1px}
+.w{border-bottom:1px dotted var(--mut);border-radius:2px;cursor:pointer}.w:active{background:var(--card2);color:var(--acc)}
+.rd{overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 <div id="app">
@@ -150,7 +152,7 @@ const WEEKS=[
 • Pytania i wykrzyknienia mają odwrócony znak na początku: ¿Cómo estás? ¡Hola!`,"Powitania i pierwsze słowa","hola=cześć;adiós=do widzenia;buenos días=dzień dobry (rano);buenas tardes=dzień dobry (po południu);buenas noches=dobry wieczór / dobranoc;por favor=proszę;gracias=dziękuję;de nada=nie ma za co;sí=tak;no=nie;perdón=przepraszam;mucho gusto=miło mi poznać;¿cómo estás?=jak się masz?;bien=dobrze;hasta luego=do zobaczenia"],
 ["Me llamo…","Czasownik SER",`**Ser** = być (cechy stałe: tożsamość, narodowość, zawód).
 yo **soy** · tú **eres** · él/ella/usted **es** · nosotros **somos** · vosotros **sois** · ellos/ustedes **son**
-• Soy Marcel. Soy polaco.
+• Soy Tomás. Soy polaco.
 • ¿De dónde eres? — Soy de Polonia.
 Zaimków osobowych zwykle nie używasz, bo końcówka mówi, kto robi: „Soy polaco”, nie „Yo soy polaco” (chyba że podkreślasz).
 Imię: ¿Cómo te llamas? — Me llamo…`,"Kraje, narodowości, zawody","el nombre=imię / nazwa;me llamo=nazywam się;¿cómo te llamas?=jak masz na imię?;Polonia=Polska;España=Hiszpania;polaco/polaca=Polak / Polka;español/española=Hiszpan / Hiszpanka;el país=kraj;el estudiante=student;el profesor=nauczyciel;el médico=lekarz;el trabajo=praca;¿de dónde eres?=skąd jesteś?;ser de=być z"],
@@ -476,7 +478,7 @@ const DIALOGS=[
   [1,'Aquí tiene. Gracias, ¡hasta luego!','Proszę. Dziękuję, do zobaczenia!']]},
  {id:'hotel',t:'W hotelu',lv:1,roles:['Recepcionista','Huésped (gość)'],lines:[
   [0,'Buenas tardes. ¿En qué puedo ayudarle?','Dzień dobry. W czym mogę pomóc?'],
-  [1,'Buenas tardes. Tengo una reserva a nombre de Barut.','Dzień dobry. Mam rezerwację na nazwisko Barut.'],
+  [1,'Buenas tardes. Tengo una reserva a nombre de Kowalski.','Dzień dobry. Mam rezerwację na nazwisko Kowalski.'],
   [0,'Un momento… Sí, una habitación doble para tres noches.','Chwileczkę… Tak, pokój dwuosobowy na trzy noce.'],
   [1,'Perfecto. ¿El desayuno está incluido?','Doskonale. Czy śniadanie jest wliczone?'],
   [0,'Sí, de siete a diez en el comedor.','Tak, od siódmej do dziesiątej w jadalni.'],
@@ -521,6 +523,65 @@ const SCENES=[
  {id:'medico',t:'U lekarza',d:'Sofia jest lekarką; opisuję objawy i pytam o leczenie.'}
 ];
 
+// ====================== TEKSTY DO CZYTANIA ======================
+// g = słowniczek tekstu ("forma=znaczenie;…"), q = pytania [pytanie, poprawna, zła, zła, zła]
+const TEXTS=[
+{id:'t1',t:'Me llamo Tomás',lv:1,w:3,
+ es:'Hola, me llamo Tomás. Soy polaco y vivo en Varsovia. Tengo veinte años y trabajo en una tienda. Mi madre es médica y mi padre es profesor. Tengo una hermana. Se llama Ana. Ella estudia español.',
+ pl:'Cześć, mam na imię Tomás. Jestem Polakiem i mieszkam w Warszawie. Mam dwadzieścia lat i pracuję w sklepie. Moja mama jest lekarką, a tata nauczycielem. Mam siostrę. Ma na imię Ana. Ona uczy się hiszpańskiego.',
+ g:'',
+ q:[['Gdzie mieszka Tomás?','W Warszawie','W Madrycie','W Barcelonie','W Krakowie'],['Kim jest mama Tomása?','Lekarką','Nauczycielką','Sprzedawczynią','Studentką'],['Co robi Ana?','Uczy się hiszpańskiego','Pracuje w sklepie','Jest lekarką','Mieszka w Madrycie']]},
+{id:'t2',t:'En la ciudad',lv:1,w:10,
+ es:'Vivo en un piso pequeño cerca de la estación. En mi calle hay un banco, una farmacia y un parque grande. Todos los días voy al trabajo en autobús. Este sábado voy a visitar a mi abuela, por eso quiero comprar un billete de tren. ¿Cuánto cuesta el billete? Cuesta quince euros.',
+ pl:'Mieszkam w małym mieszkaniu blisko dworca. Na mojej ulicy jest bank, apteka i duży park. Codziennie jeżdżę do pracy autobusem. W tę sobotę odwiedzę babcię, dlatego chcę kupić bilet na pociąg. Ile kosztuje bilet? Kosztuje piętnaście euro.',
+ g:'',
+ q:[['Co jest na ulicy narratora?','Bank, apteka i park','Kino i sklep','Dworzec i lotnisko','Szkoła i szpital'],['Czym narrator jeździ do pracy?','Autobusem','Pociągiem','Samochodem','Metrem'],['Ile kosztuje bilet?','15 euro','50 euro','5 euro','12 euro']]},
+{id:'t3',t:'Un fin de semana en Madrid',lv:2,w:15,
+ es:'El sábado pasado fui a Madrid con mi hermana. Llegamos por la mañana y desayunamos en una cafetería del centro. Después visitamos el Museo del Prado y comimos en un restaurante pequeño. Pedí pescado y mi hermana pidió una ensalada. Por la tarde paseamos por el parque del Retiro. Fue un día muy bonito, pero terminamos cansados.',
+ pl:'W zeszłą sobotę pojechałem do Madrytu z siostrą. Przyjechaliśmy rano i zjedliśmy śniadanie w kawiarni w centrum. Potem zwiedziliśmy Muzeum Prado i zjedliśmy obiad w małej restauracji. Ja zamówiłem rybę, a moja siostra sałatkę. Po południu spacerowaliśmy po parku Retiro. To był bardzo piękny dzień, ale skończyliśmy zmęczeni.',
+ g:'',
+ q:[['Z kim narrator pojechał do Madrytu?','Z siostrą','Z bratem','Z przyjacielem','Sam'],['Co zamówiła siostra w restauracji?','Sałatkę','Rybę','Zupę','Deser'],['Jaki był ten dzień?','Piękny, ale zakończyli zmęczeni','Deszczowy i nudny','Krótki, bo spóźnili się na pociąg','Pełen pracy']]},
+{id:'t4',t:'Cuando era niño',lv:2,w:19,
+ es:'Cuando era niño, vivía en un pueblo pequeño con mis abuelos. Todos los días jugaba en la calle con mis amigos. Mi abuela cocinaba sopa y mi abuelo leía el periódico. Un día, de repente, empezó a llover y todos corrimos a casa. Me gustaba mucho aquella vida.',
+ pl:'Kiedy byłem dzieckiem, mieszkałem w małym miasteczku z dziadkami. Codziennie bawiłem się na ulicy z przyjaciółmi. Babcia gotowała zupę, a dziadek czytał gazetę. Pewnego dnia nagle zaczęło padać i wszyscy pobiegliśmy do domu. Bardzo lubiłem to życie.',
+ g:'',
+ q:[['Z kim mieszkał narrator jako dziecko?','Z dziadkami','Z rodzicami','Z ciocią','Sam'],['Co robiła babcia?','Gotowała zupę','Czytała gazetę','Grała na gitarze','Prowadziła sklep'],['Co się stało pewnego dnia?','Nagle zaczęło padać','Przyjechał wujek','Zgubił się pies','Zamknięto szkołę']]},
+{id:'t5',t:'Un nuevo trabajo',lv:3,w:28,
+ es:'Si tuviera más tiempo, viajaría por toda América del Sur. Quiero que mi próximo trabajo me permita conocer otras culturas. Mi jefe dijo que quizás me ofrecería un puesto en Madrid, pero todavía no he decidido nada. Aunque me gusta mi ciudad, creo que sería una buena oportunidad para mejorar mi español.',
+ pl:'Gdybym miał więcej czasu, podróżowałbym po całej Ameryce Południowej. Chcę, żeby moja następna praca pozwoliła mi poznać inne kultury. Mój szef powiedział, że może zaproponuje mi stanowisko w Madrycie, ale jeszcze nic nie zdecydowałem. Chociaż lubię moje miasto, uważam, że byłaby to dobra okazja, by poprawić mój hiszpański.',
+ g:'',
+ q:[['Co zrobiłby narrator, gdyby miał więcej czasu?','Podróżowałby po Ameryce Południowej','Zmieniłby pracę','Kupiłby dom','Uczyłby się francuskiego'],['Co powiedział szef?','Że może zaproponuje stanowisko w Madrycie','Że zwalnia narratora','Że da podwyżkę','Że firma się zamyka'],['Czy narrator już zdecydował?','Nie, jeszcze nic nie zdecydował','Tak, jedzie do Madrytu','Tak, zostaje w mieście','Szef zdecydował za niego']]},
+{id:'t6',t:'Las redes sociales',lv:3,w:36,
+ es:'Muchas personas creen que las redes sociales nos acercan, pero no estoy seguro de que sea así. Es verdad que podemos hablar con amigos que viven lejos; sin embargo, pasamos horas mirando la pantalla en lugar de conversar cara a cara. En mi opinión, lo importante es usarlas con moderación. Si dejáramos el móvil un rato cada día, probablemente dormiríamos mejor.',
+ pl:'Wiele osób uważa, że media społecznościowe nas zbliżają, ale nie jestem pewien, czy tak jest. To prawda, że możemy rozmawiać z przyjaciółmi, którzy mieszkają daleko; jednak spędzamy godziny, patrząc w ekran, zamiast rozmawiać twarzą w twarz. Moim zdaniem ważne jest, by używać ich z umiarem. Gdybyśmy odkładali telefon na chwilę każdego dnia, prawdopodobnie spalibyśmy lepiej.',
+ g:'',
+ q:[['Co zauważa narrator?','Można rozmawiać z dalekimi przyjaciółmi, ale traci się czas przed ekranem','Media społecznościowe są bezużyteczne','Wszyscy powinni z nich zrezygnować','Zbliżają ludzi bez żadnych wad'],['Co jest według narratora ważne?','Używanie ich z umiarem','Używanie ich codziennie','Całkowita rezygnacja','Płacenie za nie'],['Co by się stało, gdyby odkładać telefon na chwilę dziennie?','Prawdopodobnie lepiej by się spało','Zaoszczędziłoby się pieniądze','Straciłoby się przyjaciół','Nic by się nie zmieniło']]},
+{id:'t7',t:'Aprender un idioma',lv:4,w:44,
+ es:'Llevo casi un año estudiando español y, aunque al principio me parecía imposible, ahora entiendo cada vez más. Lo que más me ayuda es hablar todos los días, incluso cuando cometo errores. Si hubiera empezado antes, habría avanzado más rápido; no obstante, no me arrepiento. Cuando hayas dominado lo básico, te darás cuenta de que lo difícil no es la gramática, sino atreverse a hablar.',
+ pl:'Uczę się hiszpańskiego od prawie roku i chociaż na początku wydawało mi się to niemożliwe, teraz rozumiem coraz więcej. Najbardziej pomaga mi mówienie codziennie, nawet gdy popełniam błędy. Gdybym zaczął wcześniej, poszedłbym szybciej do przodu; niemniej jednak nie żałuję. Gdy opanujesz podstawy, zdasz sobie sprawę, że trudna nie jest gramatyka, tylko odważenie się, by mówić.',
+ g:'',
+ q:[['Od jak dawna narrator uczy się hiszpańskiego?','Od prawie roku','Od miesiąca','Od pięciu lat','Od tygodnia'],['Co najbardziej mu pomaga?','Codzienne mówienie, nawet z błędami','Czytanie gramatyki','Słuchanie muzyki','Kurs online'],['Co jest według tekstu trudniejsze niż gramatyka?','Odważyć się mówić','Zapamiętać słówka','Zrozumieć akcent','Znaleźć czas']]},
+{id:'t8',t:'Carta formal',lv:4,w:50,
+ es:'Estimado señor García: Me dirijo a usted para solicitar información sobre el curso de verano. Le agradecería que me enviara el programa y el precio, así como las fechas disponibles. Adjunto mi currículum. Quedo a su disposición para cualquier aclaración. Atentamente, Tomás.',
+ pl:'Szanowny Panie García, zwracam się do Pana z prośbą o informacje o kursie letnim. Byłbym wdzięczny za przesłanie programu i ceny, a także dostępnych terminów. W załączeniu przesyłam moje CV. Pozostaję do dyspozycji w razie jakichkolwiek wątpliwości. Z poważaniem, Tomás.',
+ g:'',
+ q:[['Po co napisano ten list?','Żeby zapytać o kurs letni','Żeby złożyć skargę','Żeby podziękować za pracę','Żeby zaprosić na spotkanie'],['O co autor prosi?','O program, cenę i dostępne terminy','O zwrot pieniędzy','O pracę','O numer telefonu'],['Co jest dołączone do listu?','CV','Zdjęcie','Faktura','Umowa']]}
+];
+// słowa funkcyjne i najczęstsze (wspólne dla całej aplikacji)
+const COMMON=`el=el (rodzajnik męski);la=la (rodzajnik żeński) / ją;los=los (rodzajnik l.mn.);las=las (rodzajnik l.mn.);un=jeden / jakiś (rodzajnik);una=jedna / jakaś (rodzajnik);unos=jacyś;unas=jakieś;de=z / od / o;del=z (de + el);a=do / o (godzinie);al=do (a + el);en=w / na;con=z;sin=bez;por=przez / za / z powodu;para=dla / żeby;y=i;e=i;o=lub;u=lub;pero=ale;sino=lecz / tylko;que=że / który / co;si=jeśli;no=nie;sí=tak;muy=bardzo;más=bardziej / więcej;menos=mniej;también=też;tampoco=też nie;ya=już;todavía=jeszcze;siempre=zawsze;nunca=nigdy;mucho=dużo;mucha=dużo;muchos=wiele;muchas=wiele;poco=mało;todo=wszystko;todos=wszyscy;todas=wszystkie;cada=każdy;otro=inny;otra=inna;otros=inni;otras=inne;mismo=ten sam;yo=ja;tú=ty;él=on;ella=ona;usted=pan / pani;nosotros=my;vosotros=wy;ellos=oni;ellas=one;ustedes=państwo / wy;me=mnie / mi / się;te=cię / ci / się;se=się / mu / jej;nos=nas / nam / się;os=was / wam;lo=to / go;le=mu / jej;les=im;mi=mój / moja;mis=moje / moi;tu=twój;tus=twoje;su=jego / jej / ich / pański;sus=jego / jej / ich;nuestro=nasz;nuestra=nasza;este=ten;esta=ta;esto=to;estos=ci;estas=te;ese=tamten;esa=tamta;aquel=tamten;aquella=tamta;aquí=tutaj;allí=tam;donde=gdzie;cuando=kiedy;como=jak / jako;porque=ponieważ;mientras=podczas gdy;entonces=wtedy;después=potem;antes=wcześniej;luego=następnie;hoy=dziś;ayer=wczoraj;mañana=jutro / ranek;tarde=popołudnie / późno;noche=noc;día=dzień;días=dni;vez=raz;años=lata;año=rok;qué=co / jaki;quién=kto;cómo=jak;cuánto=ile;dónde=gdzie;cuándo=kiedy;cuál=który;bien=dobrze;mal=źle;mejor=lepiej / lepszy;peor=gorzej / gorszy;así=tak / w ten sposób;solo=tylko;sólo=tylko;casi=prawie;ahora=teraz;aún=jeszcze;incluso=nawet;aunque=chociaż;pues=więc;tan=tak (bardzo);tanto=tyle;algo=coś;nada=nic;alguien=ktoś;nadie=nikt;algún=jakiś;alguna=jakaś;ningún=żaden;cualquier=jakikolwiek;primero=najpierw / pierwszy;segundo=drugi;uno=jeden;dos=dwa;tres=trzy;cuatro=cztery;cinco=pięć;seis=sześć;siete=siedem;ocho=osiem;nueve=dziewięć;diez=dziesięć;once=jedenaście;doce=dwanaście;quince=piętnaście;veinte=dwadzieścia;treinta=trzydzieści;cien=sto;mil=tysiąc;sobre=o / na / nad;entre=między;hasta=do / aż;desde=od;hacia=w stronę;contra=przeciw;según=według;durante=podczas;después=po / potem;antes=przed;cerca=blisko;lejos=daleko`;
+const GLOSS_T={
+ t1:'llamo=nazywam się (llamarse);tomás=Tomás (imię);varsovia=Warszawa;médica=lekarka;llama=nazywa się (llamarse);ana=Ana (imię);estudia=uczy się (estudiar)',
+ t2:'hay=jest / są (haber, bezosobowo);eso=to (por eso = dlatego);cuesta=kosztuje (costar);euros=euro',
+ t3:'madrid=Madryt;llegamos=przyjechaliśmy (llegar);desayunamos=zjedliśmy śniadanie (desayunar);cafetería=kawiarnia;centro=centrum;visitamos=zwiedziliśmy (visitar);museo=muzeum;prado=Prado (muzeum w Madrycie);restaurante=restauracja;paseamos=spacerowaliśmy (pasear);retiro=Retiro (park w Madrycie);bonito=piękny;terminamos=skończyliśmy (terminar);cansados=zmęczeni (cansado)',
+ t4:'niño=dziecko / chłopiec;abuelos=dziadkowie;amigos=przyjaciele;cocinaba=gotowała (cocinar, imperfecto);leía=czytał (leer, imperfecto);repente=nagłość (de repente = nagle);llover=padać (o deszczu);corrimos=pobiegliśmy (correr);gustaba=podobało się (gustar, imperfecto);vida=życie',
+ t5:'tuviera=gdybym miał (tener, imperfecto de subjuntivo);tiempo=czas;viajaría=podróżowałbym (viajar, condicional);toda=cała;américa=Ameryka;sur=południe;próximo=następny;permita=pozwoliła (permitir, subjuntivo);culturas=kultury;ofrecería=zaproponowałby (ofrecer, condicional);puesto=stanowisko;madrid=Madryt;he=mam (haber: he decidido = zdecydowałem);decidido=zdecydowany / zdecydowałem (decidir);gusta=podoba się (gustar);creo=sądzę (creer);buena=dobra;mejorar=poprawić',
+ t6:'personas=osoby;creen=sądzą (creer);redes=sieci;sociales=społeczne;acercan=zbliżają (acercar);amigos=przyjaciele;embargo=(sin embargo = jednak);pasamos=spędzamy (pasar);horas=godziny;mirando=patrząc (mirar, gerundio);lugar=miejsce (en lugar de = zamiast);conversar=rozmawiać;importante=ważny;usarlas=używać ich (usar + las);moderación=umiar;dejáramos=gdybyśmy zostawili (dejar, imperfecto de subjuntivo);rato=chwila;cara=twarz (cara a cara = twarzą w twarz) · lub: droga (przym.)',
+ t7:'llevo=od jak dawna… (llevar + gerundio);estudiando=ucząc się (estudiar, gerundio);principio=początek (al principio = na początku);parecía=wydawało się (parecer, imperfecto);imposible=niemożliwy;ayuda=pomaga (ayudar);cometo=popełniam (cometer);errores=błędy;hubiera=gdybym (haber, imperfecto de subjuntivo);empezado=zacząłem (empezar, imiesłów);habría=bym (haber, condicional);avanzado=posunąłbym się (avanzar, imiesłów);rápido=szybko;obstante=(no obstante = niemniej);arrepiento=żałuję (arrepentirse);hayas=gdy… (haber, subjuntivo, 2. os.);dominado=opanowałeś (dominar, imiesłów);básico=podstawowy;difícil=trudny;gramática=gramatyka;atreverse=odważyć się',
+ t8:'señor=pan;garcía=García (nazwisko);dirijo=zwracam się (dirigirse);solicitar=prosić o / ubiegać się;información=informacja;curso=kurs;verano=lato;agradecería=byłbym wdzięczny (agradecer, condicional);enviara=przesłał(by) (enviar, imperfecto de subjuntivo);programa=program;fechas=daty / terminy;disponibles=dostępne;quedo=pozostaję (quedar);disposición=dyspozycja (a su disposición = do pana dyspozycji);aclaración=wyjaśnienie;tomás=Tomás (imię)'
+};
+TEXTS.forEach(t=>{t.g=GLOSS_T[t.id]||''});
+const DGLOSS='buenos=dobre (buenos días);desea=pan / pani życzy sobie (desear);tomar=wziąć / wypić;bocadillo=kanapka;jamón=szynka;tarta=tort / ciasto;queso=ser;flan=flan (deser);euros=euro;cincuenta=pięćdziesiąt;buenas=dobre (buenas tardes);tardes=popołudnie (l.mn.);ayudarle=pomóc panu / pani (ayudar);reserva=rezerwacja;kowalski=Kowalski (nazwisko);momento=chwila;doble=podwójny;noches=noce;perfecto=doskonale;desayuno=śniadanie;incluido=wliczony;comedor=jadalnia;hay=jest / są (haber, bezosobowo);ascensor=winda;fondo=głąb / koniec (al fondo = na końcu);derecha=prawa strona;claro=jasne;terminal=terminal;tarda=trwa (tardar);minutos=minuty;tráfico=ruch drogowy;cuesta=kosztuje (costar);parar=zatrzymać się;hemos=mamy (haber: hemos llegado = dojechaliśmy);llegado=przyjechany (llegar);busco=szukam (buscar);negra=czarna;usa=nosi / używa (usar);uso=noszę / używam (usar);m=M (rozmiar);probadores=przymierzalnie;queda=leży (o ubraniu) (quedar);sesenta=sześćdziesiąt;descuento=zniżka;ciento=sto;llevo=biorę / noszę / od jak dawna (llevar);siéntese=proszę usiąść (sentarse);cuénteme=proszę mi opowiedzieć (contar);ingeniero=inżynier;trabajando=pracując (trabajar, gerundio);tecnología=technologia;interesa=interesuje (interesar);proyecto=projekt;cosas=rzeczy;nuevas=nowe;cuáles=które;puntos=punkty;fuertes=mocne;organizado=zorganizowany;puntual=punktualny';
+
 // ====================== NARZĘDZIA ======================
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -547,8 +608,37 @@ WEEKS.forEach((w,wi)=>w[4].split(';').forEach((p,j)=>{const k=p.indexOf('=');if(
 const VOCBY={};VOC.forEach(v=>VOCBY[v.id]=v);
 const SENT=SENT_RAW.split('\n').map(l=>{const [es,pl,lv]=l.split('|');const m=es.match(/^(.*)\[(.+?)\](.*)$/);return {es:es.replace(/[\[\]]/g,''),before:m[1],ans:m[2],after:m[3],pl,lv:+lv}});
 
+// ====================== SŁOWNIK (dotknij słowo → znaczenie) ======================
+const DICT={},DICTF={};
+function addDict(k,v,merge){
+  k=k.toLowerCase().trim();if(!k)return;
+  if(DICT[k]){if(merge&&!DICT[k].includes(v))DICT[k]+=' · lub: '+v}else DICT[k]=v;
+  const f=fold(k);if(!DICTF[f])DICTF[f]=v;
+}
+function parseGloss(s){(s||'').split(';').forEach(p=>{const i=p.indexOf('=');if(i>0)addDict(p.slice(0,i),p.slice(i+1).trim())})}
+function buildDict(){
+  parseGloss(COMMON);TEXTS.forEach(t=>parseGloss(t.g));parseGloss(DGLOSS);
+  VOC.forEach(v=>v.es.split('/').forEach(x=>{const w=noArt(x.replace(/\(.*?\)/g,'').trim().toLowerCase());if(w&&!/\s/.test(w))addDict(w,v.pl)}));
+  VERBS.forEach(([inf,pl])=>{addDict(inf,pl+' (bezokolicznik)');TENSES.forEach(t=>conj(inf,t.k).forEach((f,k)=>addDict(f,`${pl} — forma od „${inf}” (${PRON[k].split(' ')[0]}, ${t.n})`,true)))});
+}
+const WORDRE=/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)/;
+function wordify(text){ // tekst hiszpański → HTML z dotykalnymi słowami
+  return String(text).split(WORDRE).map((p,i)=>i%2?`<span class="w" data-a="word" data-w="${esc(p)}">${esc(p)}</span>`:esc(p)).join('');
+}
+function lookupWord(w){
+  const l=w.toLowerCase();
+  if(S.xd&&S.xd[l])return {...S.xd[l],src:'claude'};
+  if(DICT[l])return {pl:DICT[l]};
+  const c=activeCards().find(c=>norm(c.es)===l);if(c)return {pl:c.pl};
+  const f=fold(l);if(DICTF[f])return {pl:DICTF[f],approx:true};
+  return null;
+}
+function textMissing(t){ // słowa tekstu bez znaczenia w słowniku (do testów)
+  return [...new Set(t.es.split(WORDRE).filter((_,i)=>i%2).map(x=>x.toLowerCase()))].filter(w=>!DICT[w]);
+}
+
 // ====================== STAN + ZAPIS ======================
-function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan'},days:{},dlg:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
+function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan'},days:{},dlg:{},rd:{},xd:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
 let S=defState(); const keyIdx={};
 let DB=null,UID=null,SM=null,DLS=null,saveState='load',localOnly=true,loadNote='',errNote='',cloudPending=true;
 const dirty=new Set(); const CH=250; let tmSave=null,flushing=false,failTimer=null,knownChunks=0;
@@ -750,6 +840,7 @@ function buildQuiz(n,types,focus){
   while(out.length<n&&guard++<n*6){const q=genQ(order[i++%order.length],focus);if(q)out.push(q)}
   return out;
 }
+buildDict();
 const QNAME={abcd:'ABCD','pl-es':'Tłumaczenie PL→ES','es-pl':'Tłumaczenie ES→PL',gap:'Luki w zdaniu',pairs:'Dopasuj pary',build:'Ułóż zdanie',conj:'Odmiana czasowników',listen:'Słuchanie'};
 
 // ====================== UI: wspólne ======================
@@ -849,7 +940,7 @@ function openLesson(){
   const wi=curWeekIdx(),W=WEEKS[wi],d=dayInWeek(),F=DAYFOCUS[d];
   const words=VOC.filter(v=>v.w===wi+1),half=Math.ceil(words.length/2);
   const list=F.words==='a'?words.slice(0,half):F.words==='b'?words.slice(half):F.words==='all'?words:[];
-  const dlg=d===5?dialogForWeek(wi):null;
+  const dlg=d===5?dialogForWeek(wi):null,txt=TEXTS.filter(t=>t.w<=wi+1).pop()||TEXTS[0];
   const ov=openOv();
   ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${LVN[levelOfWeek(wi+1)]}</span><span class="chip">Tydzień ${wi+1} · dzień ${d+1}/7</span></div>
   <h2>${esc(F.t)}</h2><div class="mut">${esc(W[0])}</div>
@@ -857,10 +948,11 @@ function openLesson(){
   ${list.length?`<div class="card col"><h3>Nowe słówka: ${esc(W[3])}</h3><div class="col">${list.map(v=>`<div class="row"><div class="sp"><b>${esc(v.es)}</b><div class="small mut">${esc(v.pl)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-a="spk" data-t="${esc(v.es)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div></div>`:''}
   <div class="card col"><h3>Zadanie</h3><div>${esc(F.task)}</div></div>
   ${dlg?`<button class="btn full" data-q="dlg">Przećwicz rozmówkę: ${esc(dlg.t)}</button>`:''}
+  ${d===4?`<button class="btn full" data-q="txt">Przeczytaj tekst: ${esc(txt.t)}</button>`:''}
   <button class="btn pri full" data-q="done">${list.length?`Gotowe — dodaj ${list.length} słówek do fiszek`:'Gotowe'}</button>
   <button class="btn ghost full" data-q="all">Dodaj do fiszek wszystkie słówka tygodnia (${words.length})</button>`;
   delegate(ov.body,{
-    dlg:()=>runDialog(dlg),
+    dlg:()=>runDialog(dlg),txt:()=>openText(txt.id),
     all:()=>{let n=0;words.forEach(v=>{if(addVocabCard(v).isNew)n++});toast(n?`Dodano ${n} fiszek`:'Wszystkie już masz w fiszkach')},
     done:()=>{let n=0;list.forEach(v=>{if(addVocabCard(v).isNew)n++});closeOv();markStep('lesson');render();toast(n?`Dodano ${n} nowych fiszek — powtórzysz je w zakładce Fiszki`:'Lekcja zaliczona')}
   });
@@ -908,6 +1000,10 @@ const R={};
 R.abcd=(q,ctx)=>{
   ctx.body.innerHTML=`<div class="mut small">Wybierz tłumaczenie</div><div class="card fcard"><div class="big">${esc(q.prompt)}</div>${q.dir==='es-pl'?spk(q.w.es):''}</div><div class="opts">${q.opts.map(o=>`<button class="opt" data-q="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="fbx"></div>`;
   ctx.map.opt=b=>{const good=b.dataset.v===q.ans;$$('.opt',ctx.body).forEach(x=>{x.disabled=true;if(x.dataset.v===q.ans)x.classList.add('good')});if(!good)b.classList.add('wrong');ctx.done(good,good?'':`Poprawna odpowiedź: <b>${esc(q.ans)}</b>`)};
+};
+R.read=(q,ctx)=>{
+  ctx.body.innerHTML=`<div class="mut small">Pytanie do tekstu</div><div class="card fcard"><div class="big" style="font-size:22px">${esc(q.prompt)}</div></div><div class="opts">${q.opts.map(o=>`<button class="opt" data-q="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="fbx"></div>`;
+  ctx.map.opt=b=>{const good=b.dataset.v===q.ans;$$('.opt',ctx.body).forEach(x=>{x.disabled=true;if(x.dataset.v===q.ans)x.classList.add('good')});if(!good)b.classList.add('wrong');ctx.done(good,good?'':`Poprawna odpowiedź: <b>${esc(q.ans)}</b>`,true)};
 };
 R.type=(q,ctx)=>{
   ctx.body.innerHTML=`<div class="mut small">${q.dir==='pl-es'?'Przetłumacz na hiszpański':'Przetłumacz na polski'}</div><div class="card fcard"><div class="big">${esc(q.prompt)}</div>${q.speak?spk(q.w.es):''}</div>${inputRow(q.dir==='pl-es')}
@@ -984,7 +1080,7 @@ function runQuiz(qs,opt={}){
       if(ctx.locked)return;ctx.locked=true;
       const key=q.t==='type'?q.dir:q.t;recQ(key,correct);
       if(correct)ok++;else{wrongList.push(q);if(!skip){const r=onWrong(q);if(r&&r.isNew)added++}}
-      $('#qfb').innerHTML=`<div class="fb ${correct?'good':'wrong'}"><b>${correct?'Dobrze!':'Niepoprawnie.'}</b> ${html||''}${!correct?'<div class="tiny mut" style="margin-top:4px">Dodano do fiszek do powtórki.</div>':''}</div><button class="btn pri full" data-q="next">${i+1<qs.length?'Dalej':'Zobacz wynik'}</button>`;
+      $('#qfb').innerHTML=`<div class="fb ${correct?'good':'wrong'}"><b>${correct?'Dobrze!':'Niepoprawnie.'}</b> ${html||''}${!correct&&!skip?'<div class="tiny mut" style="margin-top:4px">Dodano do fiszek do powtórki.</div>':''}</div><button class="btn pri full" data-q="next">${i+1<qs.length?'Dalej':'Zobacz wynik'}</button>`;
       ctx.map.next=()=>{i++;next()};
       try{$('[data-q="next"]',ctx.body.parentNode)?.scrollIntoView({block:'nearest'})}catch{}
     }};
@@ -1004,7 +1100,7 @@ function runQuiz(qs,opt={}){
     const pct=Math.round(ok/qs.length*100);
     ov.body.onclick=null;
     ov.body.innerHTML=`<div class="card col" style="align-items:center;text-align:center"><h2>Wynik: ${ok}/${qs.length} (${pct}%)</h2><p class="${pct>=70?'ok':'bad'}">${pct>=85?'Świetnie!':pct>=70?'Dobrze, tak trzymaj.':'Dobra robota, że ćwiczysz błędy — wrócą w fiszkach.'}</p>${added?`<p class="small mut">Nowe fiszki z błędów: ${added}</p>`:''}</div>
-      ${wrongList.length?`<div class="card col"><h3>Do poprawy</h3>${wrongList.slice(0,12).map(q=>`<div class="small">${esc(q.t==='abcd'||q.t==='type'?q.prompt+' → '+(q.ans||q.answers[0]):q.t==='gap'||q.t==='build'?q.s.es:q.t==='conj'?q.inf+' · '+q.tn.n+' → '+q.ans:q.t==='listen'?q.say:'pary słówek')}</div>`).join('')}</div>`:''}
+      ${wrongList.length?`<div class="card col"><h3>Do poprawy</h3>${wrongList.slice(0,12).map(q=>`<div class="small">${esc(q.t==='abcd'||q.t==='type'||q.t==='read'?q.prompt+' → '+(q.ans||q.answers[0]):q.t==='gap'||q.t==='build'?q.s.es:q.t==='conj'?q.inf+' · '+q.tn.n+' → '+q.ans:q.t==='listen'?q.say:'pary słówek')}</div>`).join('')}</div>`:''}
       <button class="btn pri full" data-q="end">Zakończ</button>`;
     delegate(ov.body,{end:()=>{closeOv();opt.onDone&&opt.onDone({ok,n:qs.length});render()}});
   }
@@ -1019,7 +1115,7 @@ function runDialog(d){
     ov.body.innerHTML=`<h2>${esc(d.t)}</h2><div class="mut">Wybierz swoją rolę. Kwestie partnera przeczytam na głos.</div>
     <button class="btn full" data-q="role" data-r="0">Gram: ${esc(d.roles[0])}</button><button class="btn full" data-q="role" data-r="1">Gram: ${esc(d.roles[1])}</button>
     <label class="row"><input type="checkbox" id="shpl" ${showPl?'checked':''} style="width:auto"> <span class="small">Pokazuj tłumaczenia</span></label>
-    <details><summary>Podejrzyj cały dialog</summary><div class="dl" style="margin-top:8px">${d.lines.map(l=>`<div class="dline"><div class="who">${esc(d.roles[l[0]])}</div><div>${esc(l[1])}</div><div class="small mut">${esc(l[2])}</div></div>`).join('')}</div></details>`;
+    <details><summary>Podejrzyj cały dialog</summary><div class="dl" style="margin-top:8px">${d.lines.map(l=>`<div class="dline"><div class="who">${esc(d.roles[l[0]])}</div><div>${wordify(l[1])}</div><div class="small mut">${esc(l[2])}</div></div>`).join('')}</div></details>`;
     delegate(ov.body,{role:b=>{me=+b.dataset.r;showPl=$('#shpl').checked;pos=0;step()}});
   }
   function step(){
@@ -1030,10 +1126,10 @@ function runDialog(d){
       delegate(ov.body,{swap:()=>{me=1-me;pos=0;step()},end:()=>{closeOv();render()}});return;
     }
     const l=d.lines[pos],mine=l[0]===me;
-    const hist=d.lines.slice(0,pos).map(x=>`<div class="dline ${x[0]===me?'me':''}"><div class="who">${esc(d.roles[x[0]])}</div><div>${esc(x[1])}</div>${showPl?`<div class="small mut">${esc(x[2])}</div>`:''}</div>`).join('');
+    const hist=d.lines.slice(0,pos).map(x=>`<div class="dline ${x[0]===me?'me':''}"><div class="who">${esc(d.roles[x[0]])}</div><div data-ctx>${wordify(x[1])}</div>${showPl?`<div class="small mut">${esc(x[2])}</div>`:''}</div>`).join('');
     ov.body.innerHTML=`<div class="dl">${hist}</div>
     <div class="dline ${mine?'me':''}"><div class="who">${esc(d.roles[l[0]])}${mine?' · Twoja kwestia':''}</div>
-      ${mine?`<div class="big" style="font-size:20px;text-align:left">${esc(l[2])}</div><div id="line" hidden><div style="color:var(--acc);font-size:18px;font-weight:600">${esc(l[1])}</div></div>`:`<div style="font-size:18px;font-weight:600">${esc(l[1])}</div>${showPl?`<div class="small mut">${esc(l[2])}</div>`:''}`}
+      ${mine?`<div class="big" style="font-size:20px;text-align:left">${esc(l[2])}</div><div id="line" hidden data-ctx><div style="color:var(--acc);font-size:18px;font-weight:600">${wordify(l[1])}</div></div>`:`<div style="font-size:18px;font-weight:600" data-ctx>${wordify(l[1])}</div>${showPl?`<div class="small mut">${esc(l[2])}</div>`:''}`}
     </div>
     <div class="row wrap">${hasSpeech()?`<button class="btn sm ghost" data-q="say">▶ Odsłuchaj</button>`:''}${mine?`<button class="btn sm ghost" data-q="reveal">Pokaż po hiszpańsku</button>`:''}<span class="sp"></span><button class="btn pri" data-q="next">${mine?'Powiedziałem/am — dalej':'Dalej'}</button></div>`;
     delegate(ov.body,{say:()=>speak(l[1]),reveal:b=>{$('#line').hidden=false;b.disabled=true},next:()=>{pos++;step()}});
@@ -1104,7 +1200,7 @@ function vPractice(m){
   const w=curWeek(),types=[['abcd','ABCD','Wybierz tłumaczenie'],['pl-es','PL → ES','Wpisz po hiszpańsku'],['es-pl','ES → PL','Wpisz po polsku'],['gap','Luki','Uzupełnij zdanie'],['pairs','Pary','Dopasuj słówka'],['build','Układanka','Ułóż zdanie'],['conj','Odmiana','Wpisz formę czasownika'],['listen','Słuchanie','Wpisz, co słyszysz']];
   const avail=availTypes();
   const stat=Object.entries(S.qs).filter(([k,v])=>v.n>0);
-  const names={abcd:'ABCD','pl-es':'PL→ES','es-pl':'ES→PL',gap:'Luki',pairs:'Pary',build:'Układanka',conj:'Odmiana',listen:'Słuchanie'};
+  const names={abcd:'ABCD','pl-es':'PL→ES','es-pl':'ES→PL',gap:'Luki',pairs:'Pary',build:'Układanka',conj:'Odmiana',listen:'Słuchanie',read:'Czytanie'};
   m.innerHTML=`
   <div class="card col"><h2>Quizy</h2><div class="small mut">Poziom zadań rośnie razem z planem (teraz: ${LVN[curLevel()]}, tydzień ${w}). Błędne odpowiedzi trafiają do fiszek.</div>
     <div class="row wrap"><button class="btn pri sp" data-a="qmix">Mieszany · 15 pytań</button><button class="btn sp" data-a="qweek">Test tygodnia</button></div></div>
@@ -1112,6 +1208,8 @@ function vPractice(m){
   <div class="card col"><h3>Źródło słówek</h3><div class="seg"><button data-a="pool" data-v="plan" class="${S.settings.pool==='plan'?'on':''}">Z planu</button><button data-a="pool" data-v="cards" class="${S.settings.pool==='cards'?'on':''}">Z moich fiszek</button></div></div>
   <div class="card col"><h2>Rozmówki</h2><div class="small mut">Wybierz rolę — partnera przeczytam na głos, a Twoją kwestię zobaczysz po polsku.</div>
     ${DIALOGS.map(d=>`<button class="crow" data-a="dialog" data-id="${d.id}"><div class="t"><b>${esc(d.t)}</b><div class="small mut">${esc(d.roles.join(' / '))}</div></div><div class="tiny mut">${LVN[d.lv]}${S.dlg[d.id]?' · ×'+S.dlg[d.id]:''}</div></button>`).join('')}</div>
+  <div class="card col"><h2>Teksty do czytania</h2><div class="small mut">Dotknij dowolnego słowa w tekście, żeby zobaczyć jego znaczenie i pisownię. Do każdego tekstu są pytania sprawdzające.</div>
+    ${TEXTS.map(t=>`<button class="crow" data-a="text" data-id="${t.id}"><div class="t"><b>${esc(t.t)}</b><div class="small mut">${t.es.split(WORDRE).filter((_,i)=>i%2).length} słów${t.w>curWeek()?` · polecany od tygodnia ${t.w}`:''}</div></div><div class="tiny mut">${LVN[t.lv]}${S.rd[t.id]?' · ×'+S.rd[t.id]:''}</div></button>`).join('')}</div>
   <div class="card col"><h3>Trafność</h3>${stat.length?stat.map(([k,v])=>{const p=Math.round(v.ok/v.n*100);return `<div class="row"><span class="small" style="width:92px">${names[k]||k}</span><div class="bar ${p>=70?'ok':''} sp"><i style="width:${p}%"></i></div><span class="tiny mut" style="width:74px;text-align:right">${p}% (${v.n})</span></div>`}).join(''):'<div class="small mut">Po pierwszych quizach pojawią się tu statystyki.</div>'}</div>`;
 }
 A.qmix=()=>runQuiz(buildQuiz(15),{kind:'mix'});
@@ -1119,6 +1217,56 @@ A.qweek=()=>runQuiz(buildQuiz(15,null,true),{kind:'tydzień'});
 A.qtype=b=>{const k=b.dataset.k;const qs=buildQuiz(k==='pairs'?3:10,[k]);if(!qs.length){toast('Za mało materiału na ten typ');return}runQuiz(qs,{kind:k})};
 A.pool=b=>{S.settings.pool=b.dataset.v;touch('core');render()};
 A.dialog=b=>runDialog(DIALOGS.find(d=>d.id===b.dataset.id));
+A.text=b=>openText(b.dataset.id);
+
+// ====================== TEKSTY + ZNACZENIE SŁOWA ======================
+function openText(id){
+  const T=TEXTS.find(x=>x.id===id);if(!T)return;
+  const n=T.es.split(WORDRE).filter((_,i)=>i%2).length;
+  const ov=openOv();ov.bar(0);ov.cnt('');
+  ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${LVN[T.lv]}</span><span class="chip">${n} słów</span>${S.rd[id]?`<span class="chip ok">przeczytano ×${S.rd[id]}</span>`:''}</div>
+  <h2>${esc(T.t)}</h2><div class="small mut">Dotknij dowolnego słowa, żeby zobaczyć znaczenie i pisownię.</div>
+  <div class="card rd" data-ctx style="font-size:19px;line-height:2">${wordify(T.es)}</div>
+  <div class="row wrap">${hasSpeech()?'<button class="btn sm" data-q="read">▶ Czytaj</button><button class="btn sm" data-q="slow">Wolniej</button>':''}<button class="btn sm" data-q="tr">Pokaż tłumaczenie</button></div>
+  <div id="trbox" class="card note" hidden>${esc(T.pl)}</div>
+  <button class="btn full" data-q="addw">Dodaj słówka z tekstu do fiszek</button>
+  <button class="btn pri full" data-q="quiz">Pytania do tekstu</button>`;
+  delegate(ov.body,{
+    read:()=>speak(T.es),slow:()=>speak(T.es,0.65),
+    tr:b=>{const t=$('#trbox');t.hidden=!t.hidden;b.textContent=t.hidden?'Pokaż tłumaczenie':'Ukryj tłumaczenie'},
+    addw:()=>{let k=0;T.g.split(';').forEach(p=>{const i=p.indexOf('=');if(i<1)return;const es=p.slice(0,i).trim(),pl=p.slice(i+1).trim();if(!pl||/^\(/.test(pl))return;
+      if(addCardOnce({key:'h:'+fold(norm(es)),es,pl,tg:['tekst'],src:'h'}).isNew)k++});toast(k?`Dodano ${k} fiszek`:'Masz już te słówka w fiszkach')},
+    quiz:()=>runQuiz(T.q.map(a=>({t:'read',prompt:a[0],ans:a[1],opts:shuffle(a.slice(1))})),{kind:'czytanie',onDone:()=>{S.rd[id]=(S.rd[id]||0)+1;touch('core')}})
+  });
+}
+let wsTok=0;
+function wsHTML(w,r,state){
+  return `<div style="text-align:center"><div style="font-size:30px;font-weight:700;overflow-wrap:anywhere">${esc(w)}</div><div class="small mut" style="letter-spacing:.14em">${esc(w.toLowerCase().split('').join(' '))}</div></div>
+  ${r?`<div class="card" style="font-size:18px">${esc(r.pl)}${r.lem?`<div class="small mut">forma podstawowa: <b style="color:var(--fg)">${esc(r.lem)}</b></div>`:''}${r.form?`<div class="small mut">${esc(r.form)}</div>`:''}${r.approx?'<div class="tiny mut">Dopasowano bez akcentów — sprawdź pisownię.</div>':''}</div>`
+   :state==='load'?'<div class="card mut">Sprawdzam w słowniku Claude…</div>':`<div class="card mut">Tego słowa nie ma w słowniku apki.${SM?' Nie udało się go sprawdzić — spróbuj ponownie.':''}</div>`}
+  <div class="row wrap">${hasSpeech()?'<button class="btn sm sp" data-m="say">▶ Odsłuchaj</button>':''}<button class="btn sm sp" data-m="add" ${r?'':'disabled'}>+ Fiszka</button></div><button class="btn ghost full" data-m="close">Zamknij</button>`;
+}
+async function askWord(w,ctx){
+  const r=await SM.json(`Jesteś słownikiem hiszpańsko-polskim. Słowo: "${w}". Zdanie: "${ctx}". Odpowiedz WYŁĄCZNIE obiektem JSON: {"lemat":"forma słownikowa (rzeczownik z rodzajnikiem, czasownik w bezokoliczniku)","znaczenie":"znaczenie po polsku w tym kontekście, krótko","forma":"krótko jaka to forma gramatyczna albo pusty string"}`,{modelTier:'quick'});
+  if(!r||!r.znaczenie)throw new Error('empty');
+  return {pl:String(r.znaczenie),lem:String(r.lemat||''),form:String(r.forma||'')};
+}
+function openWordSheet(w,ctx){
+  let r=lookupWord(w);const tok=++wsTok;
+  const act=b=>{const a=b.dataset.m;
+    if(a==='say')speak(w);
+    else if(a==='add'&&r){const es=r.lem||w;addCardOnce({key:'h:'+fold(norm(es)),es,pl:r.pl,tg:['słowo'],src:'h'});toast('Dodano do fiszek')}
+    else if(a==='close')closeModal()};
+  showModal(wsHTML(w,r,r?'':(SM?'load':'')),act);
+  if(!r&&SM)askWord(w,ctx).then(x=>{
+    S.xd=S.xd||{};S.xd[w.toLowerCase()]=x;const ks=Object.keys(S.xd);if(ks.length>400)delete S.xd[ks[0]];touch('core');
+    if(tok===wsTok&&!$('#modal').hidden){r=x;showModal(wsHTML(w,r,''),act)}
+  }).catch(()=>{if(tok===wsTok&&!$('#modal').hidden)showModal(wsHTML(w,null,''),act)});
+}
+A.word=b=>{
+  const w=b.dataset.w,box=b.closest('[data-ctx]')||b.parentElement;
+  openWordSheet(w,(box.textContent||'').replace(/\s+/g,' ').trim().slice(0,300));
+};
 
 // ====================== PLAN ======================
 let openWeek=-1;
@@ -1230,7 +1378,7 @@ function msgHTML(m,mi){
     fix=`<div class="fix"><b>Korekta</b>${k.poprawione?`<div>→ <u>${esc(k.poprawione)}</u></div>`:''}${errs.length?`<ul>${errs.map(b=>`<li><s>${esc(b.bylo)}</s> → <u>${esc(b.powinno)}</u>${b.dlaczego?`<div class="mut">${esc(b.dlaczego)}</div>`:''}</li>`).join('')}</ul>`:''}</div>`;
   } else if(k.ok===true&&!m.first){fix=`<div class="fix okx small">✓ Bez błędów</div>`}
   const words=(m.w||[]).map((w,wi)=>{const c=keyIdx['h:'+fold(norm(w.es))];const has=c&&!c.x;return `<span class="wch">${esc(w.es)} — ${esc(w.pl)}<button data-a="addw" data-m="${mi}" data-w="${wi}" ${has?'disabled':''}>${has?'✓':'+ fiszka'}</button></span>`}).join('');
-  return `<div class="msg s">${fix}<div>${esc(m.t)}</div>${m.q?`<div class="qq">${esc(m.q)}</div>`:''}<div class="row wrap">${spk((m.t+' '+(m.q||'')).trim())}</div>${m.pl?`<details ${m.sp?'open':''}><summary>Tłumaczenie</summary><div class="small">${esc(m.pl)}</div></details>`:''}${words?`<div>${words}</div>`:''}</div>`;
+  return `<div class="msg s" data-ctx>${fix}<div>${wordify(m.t)}</div>${m.q?`<div class="qq">${wordify(m.q)}</div>`:''}<div class="row wrap">${spk((m.t+' '+(m.q||'')).trim())}</div>${m.pl?`<details ${m.sp?'open':''}><summary>Tłumaczenie</summary><div class="small">${esc(m.pl)}</div></details>`:''}${words?`<div>${words}</div>`:''}</div>`;
 }
 function paintChat(){
   const el=$('#msgs');if(!el)return;const chat=curChat(false);
