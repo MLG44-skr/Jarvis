@@ -713,6 +713,7 @@ function wordify(text){ // tekst hiszpański → HTML z dotykalnymi słowami
 }
 function lookupWord(w){
   const l=w.toLowerCase();
+  if(typeof LIVEG!=='undefined'&&LIVEG[l])return {...LIVEG[l],src:'story'};
   if(S.xd&&S.xd[l])return {...S.xd[l],src:'claude'};
   if(DICT[l])return {pl:DICT[l]};
   const c=activeCards().find(c=>norm(c.es)===l);if(c)return {pl:c.pl};
@@ -724,7 +725,7 @@ function textMissing(t){ // słowa tekstu bez znaczenia w słowniku (do testów)
 }
 
 // ====================== STAN + ZAPIS ======================
-function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15},days:{},dlg:{},rd:{},xd:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
+function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15},days:{},dlg:{},rd:{},xd:{},stories:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
 let S=defState(); const keyIdx={};
 let DB=null,UID=null,SM=null,DLS=null,saveState='load',localOnly=true,loadNote='',errNote='',cloudPending=true;
 const dirty=new Set(); const CH=250; let tmSave=null,flushing=false,failTimer=null,knownChunks=0;
@@ -738,8 +739,9 @@ function trimChats(){S.chats=S.chats.slice(-10);S.chats.forEach((c,i)=>{if(i<S.c
   while(JSON.stringify(S.chats).length>200000&&S.chats.length>1)S.chats.shift();
   while(JSON.stringify(S.chats).length>200000&&S.chats[0].msgs.length>6)S.chats[0].msgs=S.chats[0].msgs.slice(-6)}
 function docData(k){
-  if(k==='core'){const {cards,chats,...core}=S;return clone({...core,ts:Date.now()})}
+  if(k==='core'){const {cards,chats,stories,...core}=S;return clone({...core,ts:Date.now()})}
   if(k==='chat'){trimChats();return clone({chats:S.chats})}
+  if(k==='stories'){S.stories=S.stories||{};const ks=Object.keys(S.stories).sort((a,b)=>a-b);while(ks.length>40)delete S.stories[ks.shift()];return clone({m:S.stories})}
   const i=+k.split('_')[1];return clone({list:S.cards.slice(i*CH,(i+1)*CH)});
 }
 async function writeDoc(k,data){ if(!DB) return; await withTimeout(DB.collection('data/users/'+UID).doc(k).set(data),20000); }
@@ -767,7 +769,7 @@ async function loadAll(){
         const docs={};snap.docs.forEach(d=>{docs[d.id]=clone(d.data())}); // dane z db są zamrożone — kopia głęboka
         if(docs.core){
           const chunks=Object.keys(docs).filter(k=>k.startsWith('cards_')).sort((a,b)=>+a.split('_')[1]-+b.split('_')[1]);
-          cloud={...docs.core,cards:chunks.flatMap(k=>docs[k].list||[]),chats:(docs.chat&&docs.chat.chats)||[]};
+          cloud={...docs.core,cards:chunks.flatMap(k=>docs[k].list||[]),chats:(docs.chat&&docs.chat.chats)||[],stories:(docs.stories&&docs.stories.m)||{}};
           knownChunks=chunks.length;
         } else cloud={empty:true};
         break;
@@ -775,7 +777,7 @@ async function loadAll(){
     }
   } else if(window.claude) loadNote=loadNote||'Magazyn Claude (db) jest niedostępny w tym widoku — progres zapisuje się tylko w tej przeglądarce. Rób regularny eksport JSON (⚙).';
   if(cloud&&!cloud.empty&&prog(cloud)>=prog(local)){S={...defState(),...cloud};}
-  else if(local&&(!cloud||cloud.empty||prog(local)>prog(cloud))){S={...defState(),...local}; if(DB){dirty.add('core');dirty.add('chat');for(let i=0;i*CH<S.cards.length;i++)dirty.add('cards_'+i)}}
+  else if(local&&(!cloud||cloud.empty||prog(local)>prog(cloud))){S={...defState(),...local}; if(DB){dirty.add('core');dirty.add('chat');dirty.add('stories');for(let i=0;i*CH<S.cards.length;i++)dirty.add('cards_'+i)}}
   else S=defState();
   S.settings={...defState().settings,...S.settings};
   reindex();
@@ -786,7 +788,7 @@ async function loadAll(){
 async function replaceAll(ns){
   const oldChunks=Math.max(knownChunks,Math.ceil(S.cards.length/CH));
   S={...defState(),...ns}; S.settings={...defState().settings,...S.settings}; reindex();
-  dirty.clear();dirty.add('core');dirty.add('chat');
+  dirty.clear();dirty.add('core');dirty.add('chat');dirty.add('stories');
   const nc=Math.ceil(S.cards.length/CH);
   for(let i=0;i<nc;i++)dirty.add('cards_'+i);
   if(DB){ for(let i=nc;i<oldChunks;i++){ try{await DB.collection('data/users/'+UID).doc('cards_'+i).delete()}catch{} } }
@@ -969,18 +971,23 @@ function updateHeader(){
 }
 
 // ====================== DZIŚ ======================
-const STEPS=['fc','lesson','quiz','sofia'];
+const STEPS=['fc','lesson','story','quiz','sofia'];
+// rozmiar porcji i cel czasowy sesji (czas liczy się z aktywności, także przy czytaniu)
+const SZ=()=>S.settings.mode===15?{cards:15,quiz:10,sofia:4,min:15}:{cards:30,quiz:20,sofia:8,min:30};
+const sessionSec=()=>{const d=dayRec();return Math.max(0,(d.sec||0)-(d.base||0))};
+const timeOk=()=>sessionSec()>=SZ().min*60*0.9;
+const fmtClock=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
 function vToday(m){
-  const wi=curWeekIdx(),W=WEEKS[wi],d=dayInWeek(),F=DAYFOCUS[d],lv=curLevel(),day=dayRec(),mode=S.settings.mode;
-  const due=dueCards().length,cap=mode===15?10:20,nq=mode===15?6:12,ns=mode===15?2:5;
+  const wi=curWeekIdx(),W=WEEKS[wi],d=dayInWeek(),F=DAYFOCUS[d],lv=curLevel(),day=dayRec(),mode=S.settings.mode,Z=SZ();
+  const due=dueCards().length,cap=Z.cards,nq=Z.quiz,ns=Z.sofia;
   const all=()=>STEPS.every(k=>day.steps[k]);
   if(!day.steps.fc&&due===0&&!all()){day.steps.fc=1;touch('core')}
-  const finished=all(),dl=planDelta();
+  const finished=all()&&!day.fill,dl=planDelta();
   const dlChip=dl===0?['Na bieżąco','ok']:dl>0?[`Do przodu +${dl} dn.`,'ok']:[`Do tyłu ${dl} dn.`,'bad'];
   const pct=Math.round(S.planDay/ND*100);
   const nextKey=STEPS.find(k=>!day.steps[k]);
-  const det={fc:due?`${Math.min(due,cap)} z ${due} kart do powtórki`:'Brak kart do powtórki',lesson:`${F.t} · ${W[0]}`,quiz:`${nq} pytań, różne typy zadań`,sofia:`${ns} wymiany po hiszpańsku${GOAL&&!day.steps.sofia?` (${GOAL.got}/${GOAL.need})`:''}`};
-  const ttl={fc:'Powtórka fiszek',lesson:'Nowa lekcja',quiz:'Quiz',sofia:'Rozmowa z Sofią'};
+  const det={fc:due?`${Math.min(due,cap)} z ${due} kart · ok. ${Math.max(1,Math.round(Math.min(due,cap)*12/60))} min`:'Brak kart do powtórki',lesson:`${F.t} · ok. 4 min`,story:`Historyjka (2 min czytania) i ćwiczenia · ok. 5 min`,quiz:`${nq} pytań · ok. ${Math.round(nq*22/60)} min`,sofia:`${ns} wymian, temat: ${W[3].toLowerCase()} · ok. ${Math.round(ns*70/60)} min${GOAL&&!day.steps.sofia?` (${GOAL.got}/${GOAL.need})`:''}`};
+  const ttl={fc:'Powtórka fiszek',lesson:'Nowa lekcja',story:'Historyjka dnia',quiz:'Quiz',sofia:'Rozmowa z Sofią'};
   const dots=Array.from({length:14},(_,i)=>{const s=fromDnum(todayN()-13+i),r=S.days[s];return `<i class="dotd ${r?.n>0?'on':r?.sec>60?'part':''} ${i===13?'now':''}" title="${fmtDate(s)}"></i>`}).join('');
   const lagHint=dl<=-3?`<div class="small mut">Plan przesunął się o ${-dl} dn. Nic nie przepadło: kontynuujesz od miejsca, w którym skończyłeś. Żeby nadrobić, wybierz tryb 30 min albo zrób sesje bonusowe.</div>`:'';
   m.innerHTML=`
@@ -988,11 +995,13 @@ function vToday(m){
     <div class="row"><span class="chip acc">${LVN[lv]}</span><span class="small mut">Tydzień ${wi+1} · dzień ${d+1}/7</span><span class="sp"></span><span class="chip ${dlChip[1]}">${dlChip[0]}</span></div>
     <h1 class="h1">${esc(W[0])}</h1>
     <div class="mut">Dziś: ${esc(F.t.toLowerCase())}</div>
-    <div class="row" style="margin-top:4px"><div class="bar sp"><i style="width:${pct}%"></i></div><span class="tiny mut">${pct}%</span></div>
+    <div class="row" style="margin-top:4px"><div class="bar sp"><i style="width:${pct}%"></i></div><span class="tiny mut">${pct}% planu</span></div>
+    <div class="row"><span class="small mut">Czas sesji</span><span class="small" id="sessT">${fmtClock(sessionSec())} / ${Z.min}:00</span><div class="bar ok sp"><i id="sessB" style="width:${Math.min(100,Math.round(sessionSec()/(Z.min*60)*100))}%"></i></div></div>
     ${S.planDay>=ND?'<div class="fb good">Plan A1→B2 ukończony. Sesje dalej powtarzają materiał z ostatniego tygodnia.</div>':''}
     ${lagHint}
   </div>
   <div class="seg"><button data-a="mode" data-v="15" class="${mode===15?'on':''}">15 min</button><button data-a="mode" data-v="30" class="${mode===30?'on':''}">30 min</button></div>
+  ${day.fill&&all()?`<div class="card col"><h2>Jeszcze ok. ${Math.max(1,Math.ceil((Z.min*60-sessionSec())/60))} min do celu</h2><p class="mut">Wszystkie kroki zrobione szybciej niż zakładano. Dobiorę dodatkowe ćwiczenia (powtórka i quiz z Twoich słabszych typów), żeby sesja miała pełne ${Z.min} min.</p><button class="btn pri full" data-a="fill">Dobierz ćwiczenia</button><button class="btn ghost full" data-a="finishNow">Zakończ dzień mimo to</button></div>`:''}
   ${finished?`<div class="card col"><h2 class="ok">Dzień zaliczony ✓</h2><p class="mut">Seria: <b style="color:var(--fg)">${streak()}</b> dn. · Dziś: ${fmtMin(day.sec)}. ${dl>0?'Jesteś do przodu z planem.':''}</p>
     <button class="btn pri full" data-a="bonus">Bonus: kolejny dzień planu</button>
     <div class="small mut">Bonus przesuwa plan o jeden dzień do przodu (dzień ${d+1<7?d+2:1} tygodnia ${d+1<7?wi+1:Math.min(NW,wi+2)}).</div></div>`:''}
@@ -1006,18 +1015,120 @@ A.mode=b=>{S.settings.mode=+b.dataset.v;touch('core');render()};
 A.spk=b=>speak(b.dataset.t);
 A.ovclose=()=>{const f=OVCANCEL;closeOv();f&&f()};
 A.step=b=>startStep(b.dataset.s);
-A.bonus=()=>{const day=dayRec();day.steps={};touch('core');render()};
+A.bonus=()=>{const day=dayRec();day.steps={};day.fill=false;day.base=day.sec||0;touch('core');render()};
+A.finishNow=()=>{completeSession();render()};
+A.fill=()=>{
+  const Z=SZ(),rem=Math.max(60,Z.min*60-sessionSec());
+  const weak=Object.entries(S.qs).filter(([k,v])=>v.n>=3&&availTypes().includes(k)).sort((a,b)=>a[1].ok/a[1].n-b[1].ok/b[1].n).slice(0,3).map(x=>x[0]);
+  const list=dueCards().sort((a,b)=>a.due-b.due||Math.random()-.5).slice(0,Math.min(20,Math.round(rem*0.3/12)));
+  const nq=Math.max(5,Math.min(20,Math.round(rem*0.7/22)));
+  const after=()=>{if(timeOk()){completeSession();toast('Dzień zaliczony — seria: '+streak())}else toast('Jeszcze trochę — możesz dobrać kolejne ćwiczenia');render()};
+  const go=()=>{const qs=buildQuiz(nq,weak.length?weak:null);if(!qs.length){after();return}runQuiz(qs,{kind:'dobicie',onDone:after})};
+  if(list.length)runReview(list,{onDone:go});else go();
+};
 A.manual=async()=>{if(await confirmBox('Oznaczyć dzisiejszy dzień planu jako zrobiony, bez przechodzenia kroków?','Odhacz')){completeSession();render()}};
-function completeSession(){const day=dayRec();day.n=(day.n||0)+1;if(S.planDay<ND)S.planDay++;STEPS.forEach(k=>day.steps[k]=1);day.mode=S.settings.mode;GOAL=null;touch('core');toast('Dzień zaliczony — seria: '+streak())}
-function markStep(k){const day=dayRec();if(day.steps[k])return;day.steps[k]=1;touch('core');if(STEPS.every(x=>day.steps[x]))completeSession()}
+function completeSession(){const day=dayRec();day.n=(day.n||0)+1;if(S.planDay<ND)S.planDay++;STEPS.forEach(k=>day.steps[k]=1);day.fill=false;day.mode=S.settings.mode;GOAL=null;touch('core');toast('Dzień zaliczony — seria: '+streak())}
+function markStep(k){
+  const day=dayRec();if(day.steps[k])return;day.steps[k]=1;touch('core');
+  if(STEPS.every(x=>day.steps[x])){
+    if(timeOk())completeSession();
+    else{day.fill=true;touch('core');toast('Kroki zrobione. Brakuje jeszcze czasu do celu sesji')}
+  }
+}
 function startStep(k){
-  const mode=S.settings.mode;
-  if(k==='fc'){const cap=mode===15?10:20;const list=dueCards().sort((a,b)=>a.due-b.due||Math.random()-.5).slice(0,cap);
+  const mode=S.settings.mode,Z=SZ();
+  if(k==='story'){openStory();return}
+  if(k==='fc'){const cap=Z.cards;const list=dueCards().sort((a,b)=>a.due-b.due||Math.random()-.5).slice(0,cap);
     if(!list.length){markStep('fc');render();toast('Brak kart do powtórki — krok zaliczony');return}
     runReview(list,{onDone:()=>markStep('fc')});return}
   if(k==='lesson'){openLesson();return}
-  if(k==='quiz'){const qs=buildQuiz(mode===15?6:12,null,dayInWeek()===6);if(!qs.length){toast('Brak pytań — sprawdź ustawienia puli słówek');return}runQuiz(qs,{kind:'sesja',onDone:()=>markStep('quiz')});return}
-  if(k==='sofia'){GOAL={need:mode===15?2:5,got:0};go('sofia')}
+  if(k==='quiz'){const qs=buildQuiz(Z.quiz,null,dayInWeek()===6);if(!qs.length){toast('Brak pytań — sprawdź ustawienia puli słówek');return}runQuiz(qs,{kind:'sesja',onDone:()=>markStep('quiz')});return}
+  if(k==='sofia'){
+    GOAL={need:Z.sofia,got:0};
+    const pd=capPD();let c=S.chats.find(x=>x.mode==='topic'&&x.pd===pd);if(!c){c=newChat('topic');c.pd=pd}curChatId=c.id;
+    go('sofia')}
+}
+
+// ====================== HISTORYJKA DNIA ======================
+let LIVEG={},storyTok=0;
+function storyPrompt(){
+  const wi=curWeekIdx(),W=WEEKS[wi],L=LVN[levelOfWeek(wi+1)],d=dayInWeek()+1;
+  const words=VOC.filter(v=>v.w===wi+1).map(v=>v.es+' = '+v.pl).join('; ');
+  const len={A1:'90–120',A2:'130–170',B1:'190–240',B2:'260–320'}[L];
+  return `Napisz po hiszpańsku historyjkę do czytania (ok. ${len} słów, czytanie ok. 2 minut) dla Polaka uczącego się hiszpańskiego na poziomie ${L}.
+TEMAT TYGODNIA: „${W[3]}” (tydzień: „${W[0]}”). GRAMATYKA TYGODNIA: ${W[1]} — użyj jej naturalnie kilka razy.
+SŁOWNICTWO TYGODNIA do wplecenia (jak najwięcej, naturalnie): ${words}.
+To dzień ${d} z 7 tego tygodnia: wymyśl INNĄ sytuację i innych bohaterów niż w pozostałych dniach (np. dzień 1 — poranek w domu, dzień 2 — sklep, dzień 3 — spotkanie ze znajomymi, dzień 4 — w drodze, dzień 5 — w pracy lub szkole, dzień 6 — wyjście wieczorem, dzień 7 — niedziela z rodziną; zawsze związane z tematem tygodnia).
+Poziom ${L}: krótkie, proste zdania, nic trudniejszego niż ${L}. Fabuła ma mieć początek, środek i zakończenie. Bez wulgaryzmów.
+Zwróć WYŁĄCZNIE JSON (bez markdown): {"tytul":"tytuł po hiszpańsku","tytul_pl":"tytuł po polsku","zdania":[{"es":"zdanie","pl":"tłumaczenie"}],"slowka":[{"forma":"jedno słowo dokładnie tak, jak w tekście, małymi literami","lemat":"forma słownikowa (rzeczownik z rodzajnikiem, czasownik w bezokoliczniku)","pl":"znaczenie po polsku"}],"pytania":[{"p":"pytanie po polsku o treść","dobra":"krótka poprawna odpowiedź po polsku","zle":["zła","zła","zła"]}]}
+Wymagania: "zdania" = cała historyjka zdanie po zdaniu w kolejności, każde z polskim tłumaczeniem; "slowka" = 18–24 najważniejszych słów z tekstu (bez rodzajników, przyimków i spójników), każde w formie z tekstu; "pytania" = 3 pytania sprawdzające rozumienie.`;
+}
+function normStory(o){
+  if(!o||typeof o!=='object')return null;
+  const z=(Array.isArray(o.zdania)?o.zdania:[]).map(x=>[String(x&&x.es||'').trim().slice(0,320),String(x&&x.pl||'').trim().slice(0,320)]).filter(x=>x[0]);
+  if(z.length<3)return null;
+  const w=(Array.isArray(o.slowka)?o.slowka:[]).map(x=>[String(x&&x.forma||'').trim().toLowerCase().slice(0,40),String(x&&x.lemat||'').trim().slice(0,50),String(x&&x.pl||'').trim().slice(0,80)]).filter(x=>x[0]&&x[2]&&!/\s/.test(x[0])).slice(0,30);
+  const q=(Array.isArray(o.pytania)?o.pytania:[]).map(x=>{const zl=(Array.isArray(x&&x.zle)?x.zle:[]).map(String).filter(Boolean);return x&&x.p&&x.dobra&&zl.length>=2?[String(x.p),String(x.dobra),...zl.slice(0,3)]:null}).filter(Boolean).slice(0,4);
+  return {t:String(o.tytul||'Historyjka dnia').slice(0,80),tp:String(o.tytul_pl||'').slice(0,100),z,w,q};
+}
+function staticStory(){ // zapas: gotowy tekst z planu, gdy Claude jest niedostępny
+  const wi=curWeekIdx(),T=TEXTS.filter(t=>t.w<=wi+1).pop()||TEXTS[0];
+  const z=(T.es.match(/[^.!?]+[.!?]*/g)||[T.es]).map(s=>[s.trim(),'']).filter(x=>x[0]);
+  const w=T.g.split(';').map(p=>{const i=p.indexOf('=');return i>0?[p.slice(0,i).trim().toLowerCase(),'',p.slice(i+1).trim()]:null}).filter(x=>x&&x[2]&&!/\s/.test(x[0]));
+  return {t:T.t,tp:'',z,tr:T.pl,w,q:T.q.map(a=>a.slice()),static:1};
+}
+async function ensureStory(force){
+  S.stories=S.stories||{};const pd=capPD();
+  if(S.stories[pd]&&!force)return S.stories[pd];
+  let st=null;
+  if(SM){try{st=normStory(await SM.json(storyPrompt(),{modelTier:'default',cache:false}))}catch(e){st=null}}
+  if(!st)st=staticStory();
+  st.pd=pd;st.at=Date.now();S.stories[pd]=st;touch('stories');return st;
+}
+async function openStory(force){
+  const tok=++storyTok,ov=openOv({onCancel:()=>{storyTok++}});
+  const have=S.stories&&S.stories[capPD()];
+  if(!have||force)ov.body.innerHTML=`<div class="card col"><h2>Piszę historyjkę na dziś…</h2><p class="mut">Temat: ${esc(WEEKS[curWeekIdx()][3])}. To zajmie kilkanaście sekund.</p></div>`;
+  let st;try{st=await ensureStory(force)}catch{st=staticStory()}
+  if(tok!==storyTok||$('#ov').hidden)return;
+  renderStory(ov,st);
+}
+function renderStory(ov,st){
+  LIVEG={};st.w.forEach(([f,l,p])=>{LIVEG[f]={pl:p,lem:l}});
+  const nWords=st.z.reduce((a,x)=>a+x[0].split(WORDRE).filter((_,i)=>i%2).length,0),full=st.z.map(x=>x[0]).join(' ');
+  ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${LVN[curLevel()]}</span><span class="chip">${nWords} słów · ok. 2 min</span>${st.static?'<span class="chip">tekst z zapasu</span>':''}</div>
+  <div class="col" style="gap:4px"><h1 class="h1" data-ctx>${wordify(st.t)}</h1>${st.tp?`<div class="mut">${esc(st.tp)}</div>`:''}</div>
+  <div class="card col" style="gap:14px">${st.z.map(([es,pl])=>`<div class="row" style="align-items:flex-start" data-ctx><div class="sp"><div class="rd" style="font-size:calc(20px*var(--fs));line-height:1.7">${wordify(es)}</div>${pl?`<div class="small mut trn" hidden>${esc(pl)}</div>`:''}</div>${hasSpeech()?`<button class="spk" data-a="spk" data-t="${esc(es)}" aria-label="Odsłuchaj zdanie">▶</button>`:''}</div>`).join('')}${st.tr?`<div class="small mut trn" hidden>${esc(st.tr)}</div>`:''}</div>
+  <div class="row wrap">${hasSpeech()?'<button class="btn sm" data-q="read">▶ Czytaj całość</button><button class="btn sm" data-q="slow">Wolniej</button>':''}<button class="btn sm" data-q="tr">Pokaż tłumaczenie</button></div>
+  <div class="card col"><h3>Słówka z historyjki (${st.w.length})</h3><div class="col">${st.w.map(([f,l,p])=>`<div class="row"><div class="sp"><b>${esc(f)}</b>${l&&l.toLowerCase()!==f?` <span class="small mut">(${esc(l)})</span>`:''}<div class="small mut">${esc(p)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-a="spk" data-t="${esc(f)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>
+    <button class="btn" data-q="addw">Dodaj słówka do fiszek</button></div>
+  <button class="btn pri full" data-q="quiz">Ćwiczenia z historyjki: dyktando, luki, pytania</button>
+  ${SM&&!st.static?'<button class="btn ghost full" data-q="regen">Wygeneruj inną historyjkę</button>':''}`;
+  delegate(ov.body,{
+    read:()=>speak(full),slow:()=>speak(full,0.65),
+    tr:b=>{const hid=$$('.trn',ov.body).some(e=>e.hidden);$$('.trn',ov.body).forEach(e=>e.hidden=!hid);b.textContent=hid?'Ukryj tłumaczenie':'Pokaż tłumaczenie'},
+    addw:()=>{let k=0;st.w.forEach(([f,l,p])=>{if(addCardOnce({key:'h:'+fold(norm(f)),es:l&&/^(el|la|los|las|un|una)\s/i.test(l)?l:f,pl:p,tg:['historyjka'],src:'h'}).isNew)k++});toast(k?`Dodano ${k} fiszek`:'Masz już te słówka w fiszkach')},
+    quiz:()=>{const qs=storyQuiz(st);if(!qs.length){toast('Za mało materiału na ćwiczenia');return}runQuiz(qs,{kind:'historyjka',onDone:()=>{st.done=1;touch('stories');markStep('story')}})},
+    regen:async()=>{if(await confirmBox('Wygenerować nową historyjkę na dziś? Obecna zniknie.','Wygeneruj')){openStory(true)}}
+  });
+}
+function storyQuiz(st){
+  const qs=[],used=new Set(),sents=st.z;
+  const take=(pred,n)=>shuffle(sents.map((x,i)=>i).filter(i=>!used.has(i)&&pred(sents[i][0]))).slice(0,n);
+  const wc=s=>s.split(/\s+/).length;
+  take(s=>wc(s)>=4&&wc(s)<=12,3).forEach(i=>{used.add(i);qs.push({t:'listen',say:sents[i][0],answers:[sents[i][0]],pl:sents[i][1]||st.tp||'zdanie z historyjki'})});
+  let g=0;
+  for(const [f] of shuffle(st.w)){
+    if(g>=3)break;
+    const i=sents.findIndex((x,k)=>!used.has(k)&&x[0].split(WORDRE).some((p,j)=>j%2&&p.toLowerCase()===f));
+    if(i<0)continue;
+    const parts=sents[i][0].split(WORDRE),j=parts.findIndex((p,k)=>k%2&&p.toLowerCase()===f);
+    used.add(i);g++;
+    qs.push({t:'gap',choice:false,opts:[],s:{es:sents[i][0],before:parts.slice(0,j).join(''),ans:parts[j],after:parts.slice(j+1).join(''),pl:sents[i][1]||st.tp||'zdanie z historyjki'}});
+  }
+  take(s=>wc(s)>=5&&wc(s)<=10,1).forEach(i=>{used.add(i);qs.push({t:'build',s:{es:sents[i][0],pl:sents[i][1]||st.tp||'zdanie z historyjki'},toks:shuffle(sents[i][0].split(' ').map((w,k)=>({w,i:k})))})});
+  (st.q||[]).slice(0,3).forEach(a=>qs.push({t:'read',prompt:a[0],ans:a[1],opts:shuffle(a.slice(1))}));
+  return qs;
 }
 
 // ====================== LEKCJA ======================
@@ -1404,13 +1515,16 @@ function curChat(create){
   if(!c&&create){c=newChat();}
   if(c)curChatId=c.id;return c;
 }
-function newChat(mode,scene){const c={id:Date.now(),ts:Date.now(),mode:mode||'free',scene:scene||'cafe',lvl:curLevel(),msgs:[]};S.chats.push(c);curChatId=c.id;touch('chat');return c}
+function newChat(mode,scene){const c={id:Date.now(),ts:Date.now(),mode:mode||'topic',scene:scene||'cafe',lvl:curLevel(),pd:capPD(),msgs:[]};S.chats.push(c);curChatId=c.id;touch('chat');return c}
 function sofiaSystem(chat){
   const L=LVN[chat.lvl||curLevel()],w=curWeek();
   const gram=WEEKS.slice(Math.max(0,w-6),w).map(x=>x[1]).join('; ');
   const len={A1:'1–2 bardzo krótkie zdania, najprostsze słownictwo, presente',A2:'2–3 krótkie zdania; pretérito i futuro są OK',B1:'3–4 zdania; możesz używać subjuntivo i condicional',B2:'4–6 zdań, naturalny język, idiomy mile widziane'}[L];
   const mode=chat.mode==='strict'?'TRYB OSTRY: poprawiaj WSZYSTKIE błędy (gramatyka, rodzaj, zgodność, akcenty, interpunkcja ¿ ¡, styl), do 6 pozycji w "bledy", każdą z krótkim wyjaśnieniem reguły.':'TRYB SWOBODNY: poprawiaj tylko najważniejsze błędy (maksymalnie 3), bądź wyrozumiała i ignoruj drobiazgi (wielkie litery, brak ¿).';
-  const scene=chat.mode==='scene'?`SCENKA: ${(SCENES.find(s=>s.id===chat.scene)||SCENES[0]).d} Wejdź w rolę i prowadź sytuację krok po kroku, jak w prawdziwej rozmowie.`:'Rozmowa swobodna: pytaj o życie codzienne, plany, hobby, jedzenie, podróże, pracę.';
+  const pd=chat.pd??capPD(),twi=Math.min(NW-1,Math.floor(pd/7)),tW=WEEKS[twi],td=pd%7+1,tWords=VOC.filter(v=>v.w===twi+1).slice(0,14).map(v=>v.es+' = '+v.pl).join('; ');
+  const st=(S.stories||{})[pd];
+  const topic=`TEMAT DNIA: „${tW[3]}” (tydzień: „${tW[0]}”, gramatyka: ${tW[1]}). To dzień ${td} z 7. Słownictwo tygodnia, które masz wywoływać w rozmowie (zadawaj pytania tak, żeby uczeń naturalnie musiał ich użyć): ${tWords}.${st?` Dzisiejsza historyjka ucznia nosi tytuł „${st.t}” — możesz do niej nawiązać.`:''} Wybierz KONKRETNĄ sytuację życiową związaną z tym tematem, inną na każdy dzień tygodnia (np. dla tematu „jedzenie i picie”: 1 kawiarnia, 2 supermarket, 3 restauracja, 4 gotowanie w domu, 5 zamawianie na wynos, 6 przepis od babci, 7 rozmowa o diecie; dla innych tematów ułóż analogiczną listę 7 sytuacji i weź sytuację nr ${td}). Wejdź w rolę wynikającą z sytuacji (np. kelnerka, sąsiadka, koleżanka) i prowadź krótką scenkę; po kilku wymianach możesz płynnie przejść do pokrewnej sytuacji w ramach tego samego tematu. Nie wychodź poza temat dnia.`;
+  const scene=chat.mode==='topic'?topic:chat.mode==='scene'?`SCENKA: ${(SCENES.find(s=>s.id===chat.scene)||SCENES[0]).d} Wejdź w rolę i prowadź sytuację krok po kroku, jak w prawdziwej rozmowie.`:'Rozmowa swobodna: pytaj o życie codzienne, plany, hobby, jedzenie, podróże, pracę.';
   return `Jesteś Sofią: Hiszpanką z Madrytu, luzacką, ciepłą i cierpliwą nauczycielką rozmowy. Rozmawiasz z Polakiem uczącym się hiszpańskiego. Jego poziom: ${L} (tydzień ${w} z 52 planu). Ostatnio ćwiczone tematy: ${gram}.
 ZASADY:
 - Pole "sofia" i "pytanie" piszesz po hiszpańsku, na poziomie ${L}: ${len}. Nie używaj struktur wyraźnie powyżej tego poziomu.
@@ -1442,13 +1556,14 @@ function vSofia(m){
   paintChat();
 }
 function sofiaTop(){
-  const chat=curChat(false),mode=chat?chat.mode:'free',scene=chat?chat.scene:'cafe';
-  const hist=S.chats.slice().reverse();
+  const chat=curChat(false),mode=chat?chat.mode:'topic',scene=chat?chat.scene:'cafe';
+  const hist=S.chats.slice().reverse(),tW=WEEKS[Math.min(NW-1,Math.floor((chat&&chat.pd!=null?chat.pd:capPD())/7))];
   return `<div class="row"><h2 class="sp">Sofia · ${LVN[curLevel()]}</h2><button class="btn sm" data-a="newchat">Nowa rozmowa</button></div>
-    <div class="seg"><button data-a="smode" data-v="free" class="${mode==='free'?'on':''}">Swobodna</button><button data-a="smode" data-v="scene" class="${mode==='scene'?'on':''}">Scenka</button><button data-a="smode" data-v="strict" class="${mode==='strict'?'on':''}">Ostro</button></div>
+    <div class="seg"><button data-a="smode" data-v="topic" class="${mode==='topic'?'on':''}">Temat</button><button data-a="smode" data-v="free" class="${mode==='free'?'on':''}">Luz</button><button data-a="smode" data-v="scene" class="${mode==='scene'?'on':''}">Scenka</button><button data-a="smode" data-v="strict" class="${mode==='strict'?'on':''}">Ostro</button></div>
+    ${mode==='topic'?`<div class="small mut">Temat dnia: <b style="color:var(--fg)">${esc(tW[3])}</b>. Sofia prowadzi rozmowę w sytuacjach z tego tematu i wywołuje słówka tygodnia.</div>`:''}
     ${mode==='scene'?`<select id="scenesel">${SCENES.map(s=>`<option value="${s.id}" ${s.id===scene?'selected':''}>${esc(s.t)}</option>`).join('')}</select>`:''}
     ${mode==='strict'?'<div class="small mut">Sofia poprawia wszystko: gramatykę, akcenty, interpunkcję i styl.</div>':''}
-    ${hist.length>1?`<select id="chatsel">${hist.map(c=>`<option value="${c.id}" ${chat&&c.id===chat.id?'selected':''}>${new Date(c.ts).toLocaleDateString('pl-PL')} · ${{free:'swobodna',scene:'scenka',strict:'ostro'}[c.mode]} · ${c.msgs.filter(x=>x.r==='u'&&!x.hid).length} wiad.</option>`).join('')}</select>`:''}
+    ${hist.length>1?`<select id="chatsel">${hist.map(c=>`<option value="${c.id}" ${chat&&c.id===chat.id?'selected':''}>${new Date(c.ts).toLocaleDateString('pl-PL')} · ${{topic:'temat dnia',free:'luz',scene:'scenka',strict:'ostro'}[c.mode]} · ${c.msgs.filter(x=>x.r==='u'&&!x.hid).length} wiad.</option>`).join('')}</select>`:''}
     ${GOAL?`<div class="fb ${GOAL.got>=GOAL.need?'good':''}"><b>Cel sesji:</b> ${Math.min(GOAL.got,GOAL.need)}/${GOAL.need} wypowiedzi ${GOAL.got>=GOAL.need?'— zaliczone! <button class="btn sm pri" data-a="tab" data-t="today">Wróć do Dziś</button>':'po hiszpańsku'}</div>`:''}`;
 }
 document.addEventListener('change',e=>{
@@ -1479,7 +1594,7 @@ function paintChat(){
   el.innerHTML=h;
   const b=$('[data-a="ssend"]');if(b)b.disabled=chatBusy;
 }
-A.newchat=()=>{const mode=curChat(false)?.mode||'free',scene=curChat(false)?.scene||'cafe';newChat(mode,scene);chatErr=null;vSofia($('#main'))};
+A.newchat=()=>{const mode=curChat(false)?.mode||'topic',scene=curChat(false)?.scene||'cafe';newChat(mode,scene);chatErr=null;vSofia($('#main'))};
 A.smode=b=>{const c=curChat(true);c.mode=b.dataset.v;touch('chat');vSofia($('#main'))};
 A.schar=b=>{const i=$('#chin');i.value+=b.dataset.c;i.focus()};
 A.sphrase=b=>{const i=$('#chin');i.value=b.dataset.t;i.focus()};
@@ -1572,7 +1687,11 @@ async function exportData(){
 // ====================== START ======================
 let lastAct=Date.now(),tickN=0;
 ['pointerdown','keydown','touchstart','scroll'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
-setInterval(()=>{if(document.hidden||Date.now()-lastAct>45000)return;const d=dayRec();d.sec+=5;if(++tickN%6===0){touch('core');updateHeader()}},5000);
+setInterval(()=>{
+  if(document.hidden||Date.now()-lastAct>($('#ov').hidden?45000:180000))return; // przy czytaniu (otwarty ekran) dłuższa cierpliwość
+  const d=dayRec();d.sec+=5;if(++tickN%6===0){touch('core');updateHeader()}
+  const t=$('#sessT');if(t){const Z=SZ();t.textContent=fmtClock(sessionSec())+' / '+Z.min+':00';const b=$('#sessB');if(b)b.style.width=Math.min(100,Math.round(sessionSec()/(Z.min*60)*100))+'%'}
+},5000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNow()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f)f(b,e)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(views[h]&&h!==TAB){TAB=h;render()}});
