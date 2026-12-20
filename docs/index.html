@@ -1895,7 +1895,8 @@ function openWeekSheet(i){
   <button class="btn ghost full" data-q="set">Ustaw jako bieżący tydzień</button>`;
   delegate(ov.body,{
     add:()=>{let n=0;words.forEach(v=>{if(addVocabCard(v).isNew)n++});toast(n?`Dodano ${n} fiszek`:'Masz już te fiszki')},
-    set:async()=>{if(await confirmBox(`Ustawić tydzień ${i+1} jako bieżący? Plan wróci do dnia 1 tego tygodnia (fiszki i historia zostają).`,'Ustaw')){S.planDay=i*7;if(S.pp)delete S.pp[i*7];touch('core');closeOv();toast('Zmieniono bieżący tydzień');render()}}
+    set:async()=>{if(await confirmBox(`Ustawić tydzień ${i+1} jako bieżący? Plan przejdzie na dzień 1 tego tygodnia. Przy skoku do przodu słówka z wcześniejszych tygodni uznam za znane i nie będą wracać do fiszek (istniejące fiszki i historia zostają).`,'Ustaw')){if(i>curWeekIdx()){S.known=S.known||{};VOC.forEach(v=>{if(v.w<=i)S.known[fold(norm(v.es))]=1})} // skok do przodu: wcześniejsze słówka uznane za znane
+      S.planDay=i*7;S.pp={};S.ppd={};GOAL=null;touch('core');closeOv();toast('Zmieniono bieżący tydzień');render()}}
   });
 }
 
