@@ -1,0 +1,16 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "seria dni nauki hiszpańskiego, hiszpańskie słówko dnia z tłumaczeniem, przycisk Zrobione dziś, skrót do otwarcia aplikacji do nauki",
+  "asked": "none",
+  "theme": null,
+  "manner": null,
+  "play": false,
+  "build": "bike",
+  "ideas": [
+    {"name": "Seria i słówko", "body": "duża liczba dni serii, pod nią 7 kropek ostatnich dni, niżej pudełko ze słówkiem dnia i tłumaczeniem, przycisk Zrobione dziś", "move": "dots", "holds": "liczba = seria, kropki = ostatnie 7 dni, pudełko = słówko dnia", "own": false, "rows": "brak list", "fit": 5, "calm": false},
+    {"name": "Karta słówka", "body": "słówko hiszpańskie jako bohater, tłumaczenie pod spodem, seria jako mała etykieta i przycisk", "move": "tag", "holds": "słówko = bohater, etykieta = seria", "own": false, "rows": "brak list", "fit": 4, "calm": false},
+    {"name": "Cyfry dni", "body": "seria jako ogromna cyfra obok krótkiego słówka dnia, przycisk Zrobione dziś pod spodem", "move": "digits", "holds": "cyfra = seria, tekst = słówko", "own": false, "rows": "brak list", "fit": 4, "calm": false},
+    {"name": "Cisza", "body": "typografia i jedno pudełko: słówko dnia, tłumaczenie, w rogu liczba serii", "move": "plate", "holds": "pudełko = słówko, róg = seria", "own": false, "rows": "brak list", "fit": 3, "calm": true}
+  ]
+}

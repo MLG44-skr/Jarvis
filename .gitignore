@@ -1,0 +1,6 @@
+# pliki generowane przez kontrolę widżetu (odtwarzają się przy każdym sprawdzeniu)
+widget-android/*.svg
+widget-android/index.html
+widget-android/preview.json
+widget-android/start.js
+widget-android/kept/
