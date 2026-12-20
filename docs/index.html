@@ -1034,14 +1034,21 @@ const hintOf=a=>{const s=splitAlts(a)[0]||'';return s.split(' ').map(w=>w[0]+'_'
 
 // ====================== MOWA ======================
 let VOICE=null;
-const hasSpeech=()=>{try{return 'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'}catch{return false}};
+let TTSC=null; // głos Claude'a (capability tts), jeśli ten widok go oferuje
+const hasSpeech=()=>{if(TTSC)return true;try{return 'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'}catch{return false}};
 function pickVoice(){try{const vs=speechSynthesis.getVoices();VOICE=vs.find(v=>/^es[-_]ES/i.test(v.lang))||vs.find(v=>/^es/i.test(v.lang))||null}catch{}}
 const TTS={calls:0,starts:0,ends:0,errs:[],last:''};
 let CURUTT=null; // referencja zapobiega zgarbowaniu wypowiedzi przez przeglądarkę
 function speak(t,rate){
   const text=String(t).replace(/\(.*?\)/g,' ').replace(/\//g,', ').replace(/\s+/g,' ').trim();
   if(!text)return;
-  if(!hasSpeech()){toast('Ta przeglądarka nie ma syntezy mowy');return}
+  if(TTSC){TTS.calls++;TTS.last=text.slice(0,40);
+    TTSC.speak(text.slice(0,1900),{language:'es',rate:Math.min(1.5,Math.max(0.7,rate||S.settings.rate||0.9))}).then(()=>{TTS.ends++}).catch(e=>{const c=e&&e.code;TTS.errs.push('claudeTTS:'+c);if(c==='viewer_stopped'||c==='replaced'||c==='stopped')return;speakSynth(text,rate)});
+    TTS.starts++;return}
+  speakSynth(text,rate);
+}
+function speakSynth(text,rate){
+  if(!(('speechSynthesis' in window)&&typeof SpeechSynthesisUtterance!=='undefined')){toast('Ta przeglądarka nie ma syntezy mowy');return}
   const ss=speechSynthesis;TTS.calls++;TTS.last=text.slice(0,40);
   const go=()=>{
     try{
@@ -1071,7 +1078,7 @@ function beep(){ // test samego dźwięku w telefonie, bez syntezy mowy
 function ttsReport(){
   let vs=[];try{vs=speechSynthesis.getVoices()}catch{}
   const es=vs.filter(v=>/^es/i.test(v.lang));
-  return `Synteza mowy: ${hasSpeech()?'jest':'brak'} · głosów: ${vs.length}, hiszpańskich: ${es.length}${es.length?' ('+es.slice(0,3).map(v=>v.name+' '+v.lang).join(', ')+')':''}\nWybrany głos: ${VOICE?VOICE.name+' '+VOICE.lang:'(domyślny systemowy)'}\nPróby: ${TTS.calls} · start: ${TTS.starts} · koniec: ${TTS.ends}\nBłędy: ${TTS.errs.length?TTS.errs.join(', '):'brak'}`;
+  return `Głos Claude'a: ${TTSC?'jest':'brak w tym widoku'}\nSynteza mowy: ${('speechSynthesis' in window)?'jest':'brak'} · głosów: ${vs.length}, hiszpańskich: ${es.length}${es.length?' ('+es.slice(0,3).map(v=>v.name+' '+v.lang).join(', ')+')':''}\nWybrany głos: ${VOICE?VOICE.name+' '+VOICE.lang:'(domyślny systemowy)'}\nPróby: ${TTS.calls} · start: ${TTS.starts} · koniec: ${TTS.ends}\nBłędy: ${TTS.errs.length?TTS.errs.join(', '):'brak'}`;
 }
 if(hasSpeech()){pickVoice();try{speechSynthesis.onvoiceschanged=pickVoice}catch{}}
 
@@ -1266,7 +1273,7 @@ function startStep(k){
   if(k==='talk'){
     GOAL={need:Z.sofia,got:0};
     const pd=capPD();let c=S.chats.find(x=>x.mode==='topic'&&x.pd===pd);if(!c){c=newChat('topic');c.pd=pd}curChatId=c.id;
-    go('sofia')}
+    go('sofia');setTimeout(()=>{if(SM&&!c.msgs.length&&!chatBusy)A.sstart()},120)}
 }
 
 // ====================== HISTORYJKA DNIA (książkowa, ciągła powieść) ======================
@@ -1282,12 +1289,12 @@ function storyPrompt(){
   const cont=bk?`KONTYNUUJESZ POWIEŚĆ „${bk.t}” (${bk.o}).\nDOTĄD: ${prev.map(s=>`Rozdział ${s.pd+1} („${s.t}”): ${s.sum}`).join(' ')}\nNapisz ROZDZIAŁ ${pd+1}: logiczna kontynuacja, ci sami bohaterowie, nowe wydarzenia, konsekwencje poprzednich scen.`
     :`To PIERWSZY rozdział nowej powieści (obyczajowej z wątkiem tajemnicy lub przygody), pisanej dla uczących się języka. Wymyśl sympatycznego bohatera z hiszpańskim imieniem, miejsce akcji i zawiązanie fabuły z wyraźnym celem lub zagadką, i opisz je w polu "ksiazka".`;
   return `Jesteś autorem lektur dla uczących się hiszpańskiego. ${cont}
-Napisz rozdział o długości ok. ${len} słów dla Polaka na poziomie ${L}. Ma brzmieć jak strona dobrej, wciągającej książki: konkretne szczegóły (miejsca, zapachy, emocje), żywe dialogi, odrobina humoru, napięcie i na końcu haczyk zachęcający do czytania dalej. Fabuła musi mieć sens i logikę, bez przypadkowych skoków.
+Napisz rozdział o długości ok. ${len} słów dla Polaka na poziomie ${L}. Ma brzmieć jak strona dobrej, wciągającej książki: konkretne szczegóły (miejsca, zapachy, emocje), żywe dialogi, odrobina humoru, napięcie i na końcu haczyk zachęcający do czytania dalej. Fabuła musi mieć sens i logikę, bez przypadkowych skoków. Pisz naturalnie, jak w prawdziwej książce, nie jak w podręczniku: bohaterowie mają charaktery i cele, a każdy akapit coś zmienia. Używaj głównie słów i konstrukcji znanych uczniowi na tym poziomie; rzadkie słowo wyjaśnij kontekstem.
 TEMAT TYGODNIA: „${W[3]}” (tydzień: „${W[0]}”). W tym rozdziale akcja ma naturalnie dotyczyć tego tematu. GRAMATYKA TYGODNIA: ${W[1]} — użyj jej naturalnie kilka razy.
 SŁOWNICTWO TYGODNIA do wplecenia (jak najwięcej): ${words}.
 POWTÓRKA Z POPRZEDNICH TYGODNI (wpleć też kilka z tych słów, żeby je utrwalić): ${VOC.filter(v=>(REVW[wi]||[]).includes(v.w)).slice(0,14).map(v=>v.es).join(', ')||'brak'}.
 Poziom ${L}: zdania krótkie lub średnie i poprawne, nic trudniejszego niż ${L}; dialogi w cudzysłowie. Bez wulgaryzmów.
-Zwróć WYŁĄCZNIE JSON (bez markdown): {"ksiazka":{"tytul":"…","opis":"bohaterowie, miejsce, wątek: 2 zdania po polsku"},"tytul":"tytuł rozdziału po hiszpańsku","tytul_pl":"po polsku","streszczenie":"3 zdania po polsku: co się wydarzyło","akapity":[[{"es":"zdanie","pl":"tłumaczenie"}]],"slowka":[{"forma":"…","lemat":"…","pl":"…"}],"pytania":[{"p":"…","dobra":"…","zle":["…","…","…"]}]}
+Zwróć WYŁĄCZNIE JSON (bez markdown): {"ksiazka":{"tytul":"…","opis":"bohaterowie, miejsce, wątek: 2 zdania po polsku"},"tytul":"tytuł rozdziału po hiszpańsku","tytul_pl":"po polsku","streszczenie":"3 zdania po polsku: co się wydarzyło","akapity":[[{"es":"zdanie","pl":"tłumaczenie"}]],"slowka":[{"forma":"…","lemat":"…","pl":"…"}],"pytania":[{"p":"…","dobra":"…","zle":["…","…","…"]}],"ciekawostka":"1–2 zdania po polsku: ciekawostka o Hiszpanii/kulturze związana z rozdziałem"}
 Wymagania: "ksiazka" tylko w pierwszym rozdziale (w kolejnych pomiń); "akapity" = tablica akapitów (4–7), każdy to tablica zdań z polskim tłumaczeniem; "slowka" = 22–28 najważniejszych słów z tekstu (bez rodzajników, przyimków i spójników), jedno słowo w formie z tekstu, małymi literami, z formą słownikową i znaczeniem; "pytania" = 4 pytania sprawdzające rozumienie, krótkie odpowiedzi po polsku.`;
 }
 function normStory(o){
@@ -1298,7 +1305,7 @@ function normStory(o){
   const w=(Array.isArray(o.slowka)?o.slowka:[]).map(x=>[String(x&&x.forma||'').trim().toLowerCase().slice(0,40),String(x&&x.lemat||'').trim().slice(0,50),String(x&&x.pl||'').trim().slice(0,80)]).filter(x=>x[0]&&x[2]&&!/\s/.test(x[0])).slice(0,34);
   const q=(Array.isArray(o.pytania)?o.pytania:[]).map(x=>{const zl=(Array.isArray(x&&x.zle)?x.zle:[]).map(String).filter(Boolean);return x&&x.p&&x.dobra&&zl.length>=2?[String(x.p),String(x.dobra),...zl.slice(0,3)]:null}).filter(Boolean).slice(0,5);
   const bk=o.ksiazka&&o.ksiazka.tytul?{t:String(o.ksiazka.tytul).slice(0,80),o:String(o.ksiazka.opis||'').slice(0,300)}:null;
-  return {t:String(o.tytul||'Rozdział').slice(0,80),tp:String(o.tytul_pl||'').slice(0,100),z,par:paras.map(p=>p.length),w,q,sum:String(o.streszczenie||'').slice(0,420),bk};
+  return {t:String(o.tytul||'Rozdział').slice(0,80),tp:String(o.tytul_pl||'').slice(0,100),z,par:paras.map(p=>p.length),w,q,sum:String(o.streszczenie||'').slice(0,420),cf:String(o.ciekawostka||'').slice(0,300),bk};
 }
 function staticStory(){ // zapas: gotowy tekst z planu, gdy Claude jest niedostępny
   const wi=curWeekIdx(),T=TEXTS.filter(t=>t.w<=wi+1).pop()||TEXTS[0];
@@ -1340,22 +1347,26 @@ function renderStory(ov,st){
   const nWords=st.z.reduce((a,x)=>a+x[0].split(WORDRE).filter((_,i)=>i%2).length,0),mins=Math.max(2,Math.round(nWords/(WPM[L]||80)));
   let idx=0;const paras=par.map(n=>{const s=st.z.slice(idx,idx+n);idx+=n;return s});
   ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${L}</span><span class="chip">${nWords} słów · ok. ${mins} min czytania</span>${st.static?'<span class="chip">tekst z zapasu</span>':''}</div>
+  ${(()=>{const pv=Object.values(S.stories||{}).filter(x=>x&&x.sum&&x.pd<(st.pd??capPD())).sort((a,b)=>b.pd-a.pd)[0];return pv&&!st.static?`<div class="card col"><div class="lbl">Poprzednio</div><div class="small">${esc(pv.sum)}</div></div>`:''})()}
+  ${st.w.length&&!st.static?`<div class="card col"><div class="lbl">Zanim zaczniesz: klucze do rozdziału</div><div class="chips">${st.w.slice(0,6).map(([f,l,p])=>`<span>${esc(f)} = ${esc(p)}</span>`).join('')}</div></div>`:''}
   <div class="book">
     <div class="lbl">${st.static?'Tekst dnia':`Rozdział ${(st.pd??capPD())+1}${bk?' · '+esc(bk.t):''}`}</div>
     <h1 class="bt" data-ctx>${wordify(st.t)}</h1>${st.tp?`<div class="mut bsub">${esc(st.tp)}</div>`:''}
-    ${paras.map(p=>`<div class="bp" data-ctx><p>${p.map(x=>wordify(x[0])).join(' ')}${hasSpeech()?`<button class="spk sm" data-a="spk" data-t="${esc(p.map(x=>x[0]).join(' '))}" aria-label="Odsłuchaj akapit">▶</button>`:''}</p><div class="small mut trn bpl" hidden>${esc(p.map(x=>x[1]).filter(Boolean).join(' '))}</div></div>`).join('')}
+    ${paras.map(p=>`<div class="bp" data-ctx><p>${p.map(x=>wordify(x[0])).join(' ')}${hasSpeech()?`<button class="spk sm" data-a="spk" data-t="${esc(p.map(x=>x[0]).join(' '))}" aria-label="Odsłuchaj akapit">▶</button>`:''}</p><button class="btn sm ghost" data-q="ptr" style="margin-top:4px">PL</button><div class="small mut trn bpl" hidden>${esc(p.map(x=>x[1]).filter(Boolean).join(' '))}</div></div>`).join('')}
     ${st.tr?`<div class="small mut trn bpl" hidden>${esc(st.tr)}</div>`:''}
   </div>
   <div class="row wrap">${hasSpeech()?'<button class="btn sm" data-q="read">▶ Czytaj całość</button><button class="btn sm" data-q="slow">Wolniej</button>':''}<button class="btn sm" data-q="tr">Pokaż tłumaczenie</button></div>
+  ${st.cf?`<div class="card col"><div class="lbl">Ciekawostka</div><div class="small">${esc(st.cf)}</div></div>`:''}
   <div class="card col"><h3>Słówka z rozdziału (${st.w.length})</h3><div class="col">${st.w.map(([f,l,p])=>`<div class="row"><div class="sp"><b>${esc(f)}</b>${l&&l.toLowerCase()!==f?` <span class="small mut">(${esc(l)})</span>`:''}<div class="small mut">${esc(p)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-a="spk" data-t="${esc(f)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>
     <button class="btn" data-q="addw">Dodaj słówka do fiszek</button><div class="small mut">Po przeczytaniu dodam ok. 10 pierwszych słówek do fiszek (limit dzienny), resztę dodasz tym przyciskiem.</div></div>
-  <button class="btn pri full" data-q="quiz">Pytania o treść (${Math.min(3,(st.q||[]).length)})</button><button class="btn full" data-q="done">Przeczytane, dalej</button>
+  <button class="btn pri full" data-q="quiz">Pytania o treść + opowiedz po swojemu</button><button class="btn full" data-q="done">Przeczytane, dalej</button>
   ${SM?`<button class="btn ghost full" data-q="regen">${st.static?'Spróbuj wygenerować rozdział książki':'Wygeneruj inny rozdział'}</button>`:''}`;
   delegate(ov.body,{
     read:()=>speak(st.z.map(x=>x[0]).join(' ')),slow:()=>speak(st.z.map(x=>x[0]).join(' '),0.65),
     tr:b=>{const hid=$$('.trn',ov.body).some(e=>e.hidden);$$('.trn',ov.body).forEach(e=>e.hidden=!hid);b.textContent=hid?'Ukryj tłumaczenie':'Pokaż tłumaczenie'},
     addw:()=>{const k=addStoryWords(st);toast(k?`Dodano ${k} fiszek`:'Masz już te słówka w fiszkach')},
-    quiz:()=>{const qs=storyQuiz(st,{listen:0,gap:0,build:0,read:3});if(!qs.length){finishRead(st);return}runQuiz(qs,{kind:'czytanie',onDone:()=>finishRead(st,true)})},
+    quiz:()=>{const qs=storyQuiz(st,{listen:0,gap:0,build:0,read:3});if(!st.static)qs.push({t:'write',task:'Opowiedz po hiszpańsku, co wydarzyło się w tym rozdziale (2–3 zdania).',theme:st.t,words:st.w.slice(0,3).map(([f,l,p])=>({es:l||f,pl:p}))});if(!qs.length){finishRead(st);return}runQuiz(qs,{kind:'czytanie',onDone:()=>finishRead(st,true)})},
+    ptr:b=>{const e=b.nextElementSibling;e.hidden=!e.hidden;b.textContent=e.hidden?'PL':'Ukryj PL'},
     done:()=>finishRead(st),
     regen:async()=>{if(await confirmBox('Wygenerować nowy rozdział na dziś? Obecny zniknie.','Wygeneruj')){openStory(true)}}
   });
@@ -1555,10 +1566,11 @@ R.type=(q,ctx)=>{
   bindInput(ctx,check);
 };
 R.listen=(q,ctx)=>{
-  ctx.body.innerHTML=`<div class="mut small">Posłuchaj i wpisz, co słyszysz</div><div class="card fcard"><button class="btn pri" data-q="play">▶ Odtwórz</button><button class="btn sm ghost" data-q="slow">Wolniej</button></div>${inputRow(true)}
+  ctx.body.innerHTML=`<div class="mut small">Posłuchaj i wpisz, co słyszysz</div><div class="card fcard"><button class="btn pri" data-q="play">▶ Odtwórz</button><button class="btn sm ghost" data-q="slow">Wolniej</button><button class="btn sm ghost" data-q="peek">Nie słyszę — pokaż tekst na 4 s</button><div id="peek" class="big" style="color:var(--acc)" hidden></div></div>${inputRow(true)}
   <div class="row"><button class="btn ghost sm" data-q="idk">Nie wiem</button><span class="sp"></span><button class="btn pri" data-q="check">Sprawdź</button></div><div id="fbx"></div>`;
   const check=()=>{const v=$('#qin').value;if(!v.trim())return;const r=judge(v,q.answers);$('#qin').disabled=true;ctx.done(r.ok,(r.ok?(r.note?`${r.note}<b>${esc(q.say)}</b><br>`:''):`Brzmiało: <b>${esc(q.say)}</b><br>`)+`<span class="mut">${esc(q.pl)}</span>`)};
   ctx.map.play=()=>speak(q.say);ctx.map.slow=()=>speak(q.say,0.6);ctx.map.check=check;
+  ctx.map.peek=()=>{const e=$('#peek');e.textContent=q.say;e.hidden=false;setTimeout(()=>{e.hidden=true;e.textContent=''},4000)}; // bez dźwięku: zapamiętaj i przepisz
   ctx.map.idk=()=>{$('#qin').disabled=true;ctx.done(false,`Brzmiało: <b>${esc(q.say)}</b><br><span class="mut">${esc(q.pl)}</span>`)};
   bindInput(ctx,check);setTimeout(()=>speak(q.say),300);
 };
@@ -1579,7 +1591,7 @@ R.say=(q,ctx)=>{
   ctx.map.sbad=()=>ctx.done(false,`Wzór: <b>${esc(q.s.es)}</b>`);
 };
 R.write=(q,ctx)=>{
-  ctx.body.innerHTML=`<div class="mut small">Napisz własny tekst</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">Napisz 2–3 zdania po hiszpańsku. Temat: ${esc(q.theme.toLowerCase())}</div><div class="mut">Spróbuj użyć: ${q.words.map(w=>`<b>${esc(w.es)}</b> (${esc(w.pl)})`).join(', ')}</div></div>
+  ctx.body.innerHTML=`<div class="mut small">Napisz własny tekst</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">${q.task?esc(q.task):`Napisz 2–3 zdania po hiszpańsku. Temat: ${esc(q.theme.toLowerCase())}`}</div><div class="mut">Spróbuj użyć: ${q.words.map(w=>`<b>${esc(w.es)}</b> (${esc(w.pl)})`).join(', ')}</div></div>
   <textarea id="qin" rows="4" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Pisz tutaj…"></textarea>
   <div class="chars">${CHARS.map(c=>`<button data-q="ch" data-c="${c}" type="button">${c}</button>`).join('')}</div>
   <div class="row"><button class="btn ghost sm" data-q="wskip">Pomiń</button><span class="sp"></span><button class="btn pri" data-q="wcheck">${SM?'Sprawdź z Sofią':'Gotowe'}</button></div><div id="fbx"></div>`;
@@ -1594,7 +1606,7 @@ R.write=(q,ctx)=>{
     busy=true;inp.disabled=true;b.disabled=true;b.textContent='Sofia sprawdza…';
     try{
       const lv=LVN[curLevel()];
-      const r=await withTimeout(SM.json(`Jesteś życzliwą nauczycielką hiszpańskiego. Uczeń (Polak, poziom ${lv}) miał napisać po hiszpańsku 2–3 zdania na temat „${q.theme}” (sugerowane słowa: ${q.words.map(w=>w.es).join(', ')}). Napisał:\n"""${text}"""\nOceń tekst. Zwróć WYŁĄCZNIE JSON: {"ocena":1,"poprawione":"tekst ucznia poprawiony po hiszpańsku, minimalne zmiany","uwagi":"1-3 krótkie uwagi po polsku: co było źle i dlaczego, na poziomie ${lv}"}. ocena: 3 = bez błędów lub drobne, 2 = kilka błędów ale zrozumiałe, 1 = dużo błędów lub nie na temat.`,{modelTier:'default',cache:false}),45000);
+      const r=await withTimeout(SM.json(`Jesteś życzliwą nauczycielką hiszpańskiego. Uczeń (Polak, poziom ${lv}) miał napisać po hiszpańsku ${q.task?'tekst na zadanie: „'+q.task+'” (rozdział „'+q.theme+'”)':'2–3 zdania na temat „'+q.theme+'”'} (sugerowane słowa: ${q.words.map(w=>w.es).join(', ')}). Napisał:\n"""${text}"""\nOceń tekst. Zwróć WYŁĄCZNIE JSON: {"ocena":1,"poprawione":"tekst ucznia poprawiony po hiszpańsku, minimalne zmiany","uwagi":"1-3 krótkie uwagi po polsku: co było źle i dlaczego, na poziomie ${lv}"}. ocena: 3 = bez błędów lub drobne, 2 = kilka błędów ale zrozumiałe, 1 = dużo błędów lub nie na temat.`,{modelTier:'default',cache:false}),45000);
       const oc=+(r&&r.ocena)||2,fix=String(r&&r.poprawione||''),nt=String(r&&r.uwagi||'');
       ctx.done(oc>=2,`<div>${'★'.repeat(oc)}${'☆'.repeat(3-oc)}</div>${fix?`<div style="margin-top:6px">Wersja poprawiona: <b>${wordify(fix)}</b></div>${spk(fix)}`:''}${nt?`<div class="small" style="margin-top:6px">${esc(nt)}</div>`:''}`,true);
     }catch(e){ctx.done(true,'Nie udało się połączyć z Sofią. Tekst zaliczony — spróbuj go jeszcze raz przeczytać na głos.',true)}
@@ -1902,7 +1914,13 @@ function openWeekSheet(i){
 
 // ====================== SOFIA ======================
 let chatBusy=false,chatErr=null,curChatId=null,GOALNOTE=false;
-const START_META='(Rozpocznij rozmowę: przywitaj się krótko jako Sofia i zadaj pierwsze proste pytanie dopasowane do poziomu. W polu korekta ustaw ok=true, bledy=[] i poprawione="".)';
+function startMeta(chat){
+  const tail=' W polu korekta ustaw ok=true, bledy=[] i poprawione="". W polu "sytuacja" opisz po polsku w jednym zdaniu sytuację, którą wybrałaś.)';
+  if(chat.mode==='topic'){const twi=Math.min(NW-1,Math.floor((chat.pd??capPD())/7)),W=WEEKS[twi];
+    return `(Rozpocznij rozmowę: przywitaj się jednym krótkim zdaniem jako Sofia i OD RAZU wejdź w konkretną sytuację z TEMATU DNIA „${W[3]}”, zgodnie z instrukcją tematu. Pierwsze pytanie ma wynikać z tej sytuacji i wywoływać słówka tygodnia. Nie wybieraj innego, losowego tematu.${tail}`}
+  if(chat.mode==='scene')return `(Rozpocznij scenkę zgodnie z opisem scenki: wejdź w rolę i zadaj pierwsze pytanie z tej sytuacji.${tail}`;
+  return `(Rozpocznij rozmowę: przywitaj się krótko jako Sofia i zadaj pierwsze proste pytanie dopasowane do poziomu.${tail}`;
+}
 function curChat(create){
   let c=S.chats.find(x=>x.id===curChatId)||S.chats[S.chats.length-1];
   if(!c&&create){c=newChat();}
@@ -1916,7 +1934,7 @@ function sofiaSystem(chat){
   const mode=chat.mode==='strict'?'TRYB OSTRY: poprawiaj WSZYSTKIE błędy (gramatyka, rodzaj, zgodność, akcenty, interpunkcja ¿ ¡, styl), do 6 pozycji w "bledy", każdą z krótkim wyjaśnieniem reguły.':'TRYB SWOBODNY: poprawiaj tylko najważniejsze błędy (maksymalnie 3), bądź wyrozumiała i ignoruj drobiazgi (wielkie litery, brak ¿).';
   const pd=chat.pd??capPD(),twi=Math.min(NW-1,Math.floor(pd/7)),tW=WEEKS[twi],td=pd%7+1,tWords=VOC.filter(v=>v.w===twi+1).slice(0,14).map(v=>v.es+' = '+v.pl).join('; ');
   const st=(S.stories||{})[pd],tRev=VOC.filter(v=>(REVW[twi]||[]).includes(v.w)).slice(0,12).map(v=>v.es+' = '+v.pl).join('; ');
-  const topic=`TEMAT DNIA: „${tW[3]}” (tydzień: „${tW[0]}”, gramatyka: ${tW[1]}). To dzień ${td} z 7. Słownictwo tygodnia, które masz wywoływać w rozmowie (zadawaj pytania tak, żeby uczeń naturalnie musiał ich użyć): ${tWords}. Dodatkowo wracaj do słów z poprzednich tygodni (koło powtórek): ${tRev||'brak'}.${st&&st.t?` Dzisiejszy rozdział książki ucznia nosi tytuł „${st.t}”${st.sum?` (${st.sum})`:''} — możesz do niego nawiązać.`:''} Wybierz KONKRETNĄ sytuację życiową związaną z tym tematem, inną na każdy dzień tygodnia (np. dla tematu „jedzenie i picie”: 1 kawiarnia, 2 supermarket, 3 restauracja, 4 gotowanie w domu, 5 zamawianie na wynos, 6 przepis od babci, 7 rozmowa o diecie; dla innych tematów ułóż analogiczną listę 7 sytuacji i weź sytuację nr ${td}). Wejdź w rolę wynikającą z sytuacji (np. kelnerka, sąsiadka, koleżanka) i prowadź krótką scenkę; po kilku wymianach możesz płynnie przejść do pokrewnej sytuacji w ramach tego samego tematu. Nie wychodź poza temat dnia.`;
+  const topic=`TEMAT DNIA: „${tW[3]}” (tydzień: „${tW[0]}”, gramatyka: ${tW[1]}). To dzień ${td} z 7. Słownictwo tygodnia, które masz wywoływać w rozmowie (zadawaj pytania tak, żeby uczeń naturalnie musiał ich użyć): ${tWords}. Dodatkowo wracaj do słów z poprzednich tygodni (koło powtórek): ${tRev||'brak'}.${st&&st.t?` Dzisiejszy rozdział książki ucznia nosi tytuł „${st.t}”${st.sum?` (${st.sum})`:''} — możesz do niego nawiązać.`:''} Wybierz KONKRETNĄ sytuację życiową związaną z tym tematem, inną na każdy dzień tygodnia (np. dla tematu „jedzenie i picie”: 1 kawiarnia, 2 supermarket, 3 restauracja, 4 gotowanie w domu, 5 zamawianie na wynos, 6 przepis od babci, 7 rozmowa o diecie; dla innych tematów ułóż analogiczną listę 7 sytuacji i weź sytuację nr ${td}). Wejdź w rolę wynikającą z sytuacji (np. kelnerka, sąsiadka, koleżanka) i prowadź krótką scenkę; po kilku wymianach możesz płynnie przejść do pokrewnej sytuacji w ramach tego samego tematu. Nie wychodź poza temat dnia: pierwsze pytanie i cała rozmowa dotyczą tej sytuacji, nigdy losowego innego tematu (np. pogody czy hobby), chyba że uczeń sam wyraźnie o to prosi.${chat.sit?` USTALONA SYTUACJA (trzymaj się jej, nie zmieniaj): ${chat.sit}`:''}`;
   const scene=chat.mode==='topic'?topic:chat.mode==='scene'?`SCENKA: ${(SCENES.find(s=>s.id===chat.scene)||SCENES[0]).d} Wejdź w rolę i prowadź sytuację krok po kroku, jak w prawdziwej rozmowie.`:'Rozmowa swobodna: pytaj o życie codzienne, plany, hobby, jedzenie, podróże, pracę.';
   return `Jesteś Sofią: Hiszpanką z Madrytu, luzacką, ciepłą i cierpliwą nauczycielką rozmowy. Rozmawiasz z Polakiem uczącym się hiszpańskiego. Jego poziom: ${L} (tydzień ${w} z 52 planu). Ostatnio ćwiczone tematy: ${gram}.
 ZASADY:
@@ -1928,12 +1946,14 @@ ZASADY:
 - "pl": tłumaczenie "sofia" + "pytanie" na polski. "slowka": do 3 słów z Twojej odpowiedzi, które mogą być dla ucznia nowe (z tłumaczeniem), albo [].
 - ${mode}
 - ${scene}
-FORMAT: odpowiadaj WYŁĄCZNIE jednym obiektem JSON, bez markdown i bez tekstu poza JSON:
-{"korekta":{"ok":true,"poprawione":"","bledy":[{"bylo":"…","powinno":"…","dlaczego":"…"}]},"sofia":"…","pytanie":"…","pl":"…","pokaz_pl":false,"slowka":[{"es":"…","pl":"…"}]}`;
+FORMAT: odpowiadaj WYŁĄCZNIE jednym obiektem JSON, bez markdown i bez tekstu poza JSON (pole "sytuacja" wypełniasz tylko w pierwszej odpowiedzi, potem ""):
+{"sytuacja":"","korekta":{"ok":true,"poprawione":"","bledy":[{"bylo":"…","powinno":"…","dlaczego":"…"}]},"sofia":"…","pytanie":"…","pl":"…","pokaz_pl":false,"slowka":[{"es":"…","pl":"…"}]}`;
 }
 function turnsFor(chat){
   const t=[{role:'user',content:sofiaSystem(chat)}];
   chat.msgs.slice(-16).forEach(x=>{if(x.r==='u')t.push({role:'user',content:x.meta||x.t});else if(x.r==='s')t.push({role:'assistant',content:x.raw})});
+  if(chat.mode==='topic'&&t.length>2){const l=t[t.length-1],twi=Math.min(NW-1,Math.floor((chat.pd??capPD())/7));
+    t[t.length-1]={role:'user',content:l.content+`\n\n[Przypomnienie dla Sofii: zostajesz w temacie dnia „${WEEKS[twi][3]}”${chat.sit?` i w sytuacji: ${chat.sit}`:''}. Pytanie w „pytanie” ma wynikać z tej sytuacji. Format JSON jak poprzednio.]`}}
   return t;
 }
 function vSofia(m){
@@ -1948,6 +1968,7 @@ function vSofia(m){
   const inp=$('#chin');inp.value=draft;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();A.ssend()}});
   paintChat();
 }
+const talkGot=c=>c?c.msgs.filter(x=>x.r==='u'&&!x.hid&&!x.help).length:0;
 function sofiaTop(){
   const chat=curChat(false),mode=chat?chat.mode:'topic',scene=chat?chat.scene:'cafe';
   const hist=S.chats.slice().reverse(),tW=WEEKS[Math.min(NW-1,Math.floor((chat&&chat.pd!=null?chat.pd:capPD())/7))];
@@ -1957,7 +1978,7 @@ function sofiaTop(){
     ${mode==='scene'?`<select id="scenesel">${SCENES.map(s=>`<option value="${s.id}" ${s.id===scene?'selected':''}>${esc(s.t)}</option>`).join('')}</select>`:''}
     ${mode==='strict'?'<div class="small mut">Sofia poprawia wszystko: gramatykę, akcenty, interpunkcję i styl.</div>':''}
     ${hist.length>1?`<select id="chatsel">${hist.map(c=>`<option value="${c.id}" ${chat&&c.id===chat.id?'selected':''}>${new Date(c.ts).toLocaleDateString('pl-PL')} · ${{topic:'temat dnia',free:'luz',scene:'scenka',strict:'ostro'}[c.mode]} · ${c.msgs.filter(x=>x.r==='u'&&!x.hid).length} wiad.</option>`).join('')}</select>`:''}
-    ${GOAL?`<div class="fb ${GOAL.got>=GOAL.need?'good':''}"><b>Cel sesji:</b> ${Math.min(GOAL.got,GOAL.need)}/${GOAL.need} wypowiedzi ${GOAL.got>=GOAL.need?'— zaliczone! <button class="btn sm pri" data-a="tab" data-t="today">Wróć do Dziś</button>':'po hiszpańsku'}</div>`:''}`;
+    ${chat&&chat.msgs.length?(()=>{const need=SZ().sofia,got=talkGot(chat),ok=got>=need;return `<div class="fb ${ok?'good':''}"><div class="row"><b class="sp">Wypowiedzi: ${Math.min(got,need)}/${need}${got>need?` (+${got-need})`:''}</b>${ok?'<button class="btn sm pri" data-a="sdone">Zakończ rozmowę</button>':''}</div><div class="bar ok" style="margin-top:6px"><i style="width:${Math.min(100,Math.round(got/need*100))}%"></i></div><div class="small mut" style="margin-top:4px">${ok?'Cel osiągnięty: możesz zakończyć rozmowę albo pogadać dłużej.':`Napisz jeszcze ${need-got} po hiszpańsku, a krok zostanie zaliczony.`}</div></div>`})():''}`;
 }
 document.addEventListener('change',e=>{
   if(e.target.id==='scenesel'){const c=curChat(true);c.scene=e.target.value;touch('chat')}
@@ -1987,11 +2008,12 @@ function paintChat(){
   el.innerHTML=h;
   const b=$('[data-a="ssend"]');if(b)b.disabled=chatBusy;
 }
+A.sdone=()=>{const ps=curSteps();if(!ps.talk)markStep('talk');toast('Rozmowa zaliczona');go('today')};
 A.newchat=()=>{const mode=curChat(false)?.mode||'topic',scene=curChat(false)?.scene||'cafe';newChat(mode,scene);chatErr=null;vSofia($('#main'))};
 A.smode=b=>{const c=curChat(true);c.mode=b.dataset.v;touch('chat');vSofia($('#main'))};
 A.schar=b=>{const i=$('#chin');i.value+=b.dataset.c;i.focus()};
 A.sphrase=b=>{const i=$('#chin');i.value=b.dataset.t;i.focus()};
-A.sstart=()=>{const c=curChat(true);if(!c.msgs.length){c.msgs.push({r:'u',hid:1,t:'',meta:START_META});}sofiaCall(c)};
+A.sstart=()=>{const c=curChat(true);if(!c.msgs.length){c.msgs.push({r:'u',hid:1,t:'',meta:startMeta(c)});}sofiaCall(c)};
 A.shelp=()=>sofiaSend('💡 Pomoc','(Nie wiem, co odpowiedzieć. W polu "sofia" podaj 3 krótkie przykładowe odpowiedzi po hiszpańsku na swoje ostatnie pytanie, każdą z tłumaczeniem w nawiasie po polsku. W polu korekta: ok=true, bledy=[], poprawione="". Nowego pytania nie zadawaj, "pytanie" zostaw puste.)',true);
 A.ssend=()=>{const i=$('#chin');if(!i)return;const t=i.value.trim();if(!t||chatBusy)return;i.value='';sofiaSend(t)};
 A.sretry=()=>{const c=curChat(false);if(c){chatErr=null;sofiaCall(c)}};
@@ -2000,7 +2022,7 @@ A.addw=b=>{const c=curChat(false),m=c&&c.msgs[+b.dataset.m],w=m&&m.w&&m.w[+b.dat
 async function sofiaSend(text,meta,isHelp){
   if(chatBusy||!SM)return;const c=curChat(true);
   if(!c.msgs.length&&false){}
-  c.msgs.push({r:'u',t:text,meta:meta||''});
+  c.msgs.push({r:'u',t:text,meta:meta||'',help:isHelp?1:0});
   if(!isHelp){const day=dayRec();day.sx=(day.sx||0)+1;touch('core')}
   chatErr=null;await sofiaCall(c,!isHelp);
 }
@@ -2012,8 +2034,9 @@ async function sofiaCall(chat,count){
     const first=!chat.msgs.some(x=>x.r==='s');
     chat.msgs.push({r:'s',first,raw:JSON.stringify(obj),k:obj.korekta||null,t:String(obj.sofia||''),q:String(obj.pytanie||''),pl:String(obj.pl||''),sp:!!obj.pokaz_pl,
       w:(Array.isArray(obj.slowka)?obj.slowka:[]).slice(0,4).filter(x=>x&&x.es&&x.pl).map(x=>({es:String(x.es),pl:String(x.pl)}))});
+    if(obj.sytuacja&&!chat.sit)chat.sit=String(obj.sytuacja).slice(0,220);
     touch('chat');
-    if(count&&GOAL){GOAL.got++;if(GOAL.got>=GOAL.need&&!curSteps().talk){markStep('talk');toast('Rozmowa z Sofią zaliczona')}}
+    if(count&&talkGot(chat)>=SZ().sofia&&!curSteps().talk){markStep('talk');toast('Cel rozmowy osiągnięty — możesz ją zakończyć')}
   }catch(e){
     const code=e&&e.code;
     if(code==='invalid_json'&&e.text){chat.msgs.push({r:'s',raw:e.text,k:null,t:e.text,q:'',pl:'',w:[]});touch('chat')}
@@ -2110,6 +2133,7 @@ async function boot(){
   if(cl&&typeof cl.use==='function'){
     cl.use('sample').then(s=>{SM=s;if(TAB==='sofia'&&$('#ov').hidden)render()}).catch(()=>{});
     cl.use('downloads').then(d=>{DLS=d}).catch(()=>{});
+    cl.use('tts').then(t=>{if(t){TTSC=t;if($('#ov').hidden)render()}}).catch(()=>{});
     try{
       const [db,user]=await Promise.race([Promise.all([cl.use('db'),cl.use('user')]),sleep(8000).then(()=>[null,null])]);
       if(db&&user){UID=await withTimeout(user.id(),5000);if(UID)DB=db}

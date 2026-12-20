@@ -1,5 +1,5 @@
 // Service worker: działanie offline. Wersja zmienia się razem z treścią aplikacji.
-const V = 'es-d9680ea548';
+const V = 'es-f6c6c97bd0';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
