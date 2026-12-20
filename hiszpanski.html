@@ -53,6 +53,7 @@ nav#nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg2);
 #ov{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px))}
 .ovin{max-width:640px;margin:0 auto;padding:12px 0 48px;display:flex;flex-direction:column;gap:14px;min-height:100%}
 .ovtop{display:flex;align-items:center;gap:12px}.ovtop .bar{flex:1}
+#trfab{position:fixed;right:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:70;height:44px;min-width:44px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--acc);color:var(--acc-ink);font-weight:700;font-size:calc(12px*var(--fs));box-shadow:0 4px 14px rgba(0,0,0,.4)}body.typing #trfab{display:none}
 #modal{position:fixed;inset:0;z-index:80;background:rgba(5,7,10,.7);display:flex;align-items:center;justify-content:center;padding:20px}
 #modal .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:14px;max-height:90%;overflow:auto}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:90;background:var(--card2);border:1px solid var(--line);padding:10px 16px;border-radius:99px;font-size:calc(14px*var(--fs));max-width:90%;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -197,6 +198,7 @@ details.card>summary,summary.sm{color:var(--fg);font-weight:600;font-size:calc(1
 <div id="ov" hidden></div>
 <div id="modal" hidden></div>
 <div id="toast" role="status"></div>
+<button id="trfab" data-a="tr" aria-label="Tłumacz">PL⇄ES</button>
 <script>
 'use strict';
 // ====================== DANE: PLAN 52 TYGODNIE (A1→B1) ======================
@@ -880,7 +882,7 @@ function textMissing(t){ // słowa tekstu bez znaczenia w słowniku (do testów)
 }
 
 // ====================== STAN + ZAPIS ======================
-function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15,fcMode:'write'},known:{},placed:null,placedPrompted:0,days:{},pp:{},ppd:{},dlg:{},rd:{},xd:{},stories:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
+function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15,fcMode:'write'},known:{},tr:[],placed:null,placedPrompted:0,days:{},pp:{},ppd:{},dlg:{},rd:{},xd:{},stories:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
 let S=defState(); const keyIdx={};
 let DB=null,UID=null,SM=null,DLS=null,saveState='load',localOnly=true,loadNote='',errNote='',cloudPending=true;
 const dirty=new Set(); const CH=250; let tmSave=null,flushing=false,failTimer=null,knownChunks=0;
@@ -1835,6 +1837,80 @@ A.word=b=>{
   const w=b.dataset.w,box=b.closest('[data-ctx]')||b.parentElement;
   openWordSheet(w,(box.textContent||'').replace(/\s+/g,' ').trim().slice(0,300));
 };
+
+// ====================== TŁUMACZ (dostępny z każdego miejsca) ======================
+let TRST={q:'',r:null,busy:false,tok:0};
+function trLocal(q){ // bez Claude'a: tylko słownik apki
+  const t=q.trim().toLowerCase();if(!t)return null;
+  const hit=VOC.find(v=>norm(v.pl)===norm(t)||splitAlts(v.pl).some(a=>norm(a)===norm(t)));
+  if(hit)return {es:hit.es,pl:hit.pl,alt:[],przyklady:[],uwaga:'Z wbudowanego słownika (bez połączenia z Claude).'};
+  const r=lookupWord(t.split(/\s+/)[0]);
+  if(r&&!/\s/.test(t))return {es:r.lem||t,pl:r.pl,alt:[],przyklady:[],uwaga:'Z wbudowanego słownika (bez połączenia z Claude).'};
+  return null;
+}
+async function trAsk(q){
+  const L=LVN[curLevel()];
+  const o=await withTimeout(SM.json(`Jesteś słownikiem i tłumaczem polsko-hiszpańskim dla Polaka uczącego się hiszpańskiego (poziom ${L}). Wykryj język tekstu i przetłumacz go: z polskiego na hiszpański albo z hiszpańskiego na polski. Tekst: """${q}"""
+Zwróć WYŁĄCZNIE JSON: {"kierunek":"pl-es lub es-pl","es":"tekst po hiszpańsku (jeśli wejście polskie: najlepszy, naturalny odpowiednik, dla rzeczownika z rodzajnikiem; jeśli hiszpańskie: wejście z poprawioną pisownią)","pl":"tekst po polsku (jeśli wejście hiszpańskie: tłumaczenie; jeśli polskie: wejście)","alt":[{"es":"inny sposób powiedzenia","pl":"znaczenie lub niuans","uwaga":"np. nieformalnie / formalnie / regionalnie"}],"przyklady":[{"es":"krótkie zdanie z użyciem tego wyrażenia, na poziomie ${L}","pl":"tłumaczenie"}],"uwaga":"maks. 2 zdania po polsku: rodzaj, fałszywi przyjaciele, typowy błąd Polaków, kiedy tak mówić"}
+Zasady: alt 0–3 pozycje, przyklady dokładnie 2, bez wulgaryzmów, jeśli tekst jest długim zdaniem to alt może być puste.`,{modelTier:'default',cache:false}),40000);
+  if(!o||!o.es||!o.pl)throw new Error('empty');
+  const arr=(a,k)=>(Array.isArray(a)?a:[]).map(x=>x&&x.es?{es:String(x.es),pl:String(x.pl||''),u:String(x.uwaga||'')}:null).filter(Boolean).slice(0,k);
+  return {es:String(o.es),pl:String(o.pl),alt:arr(o.alt,3),przyklady:arr(o.przyklady,2),uwaga:String(o.uwaga||''),dir:o.kierunek==='es-pl'?'es-pl':'pl-es'};
+}
+function trResHTML(){
+  const r=TRST.r;
+  if(TRST.busy)return '<div class="card mut">Tłumaczę…</div>';
+  if(TRST.err)return `<div class="card mut">${esc(TRST.err)}</div>`;
+  if(!r)return `<div class="small mut">Wpisz po polsku to, czego chcesz użyć, albo po hiszpańsku to, czego nie rozumiesz. Rozpoznam język sam.</div>${(S.tr||[]).length?`<div class="lbl">Ostatnie</div><div class="chips">${(S.tr||[]).slice(0,10).map((x,i)=>`<button class="chip" data-m="rec" data-i="${i}">${esc(x.es)}</button>`).join('')}</div>`:''}`;
+  const saved=keyIdx['h:'+fold(norm(r.es))];
+  return `<div class="card col" style="gap:8px"><div style="font-size:calc(24px*var(--fs));font-weight:700;color:var(--acc);overflow-wrap:anywhere">${esc(r.es)}</div><div style="font-size:calc(18px*var(--fs))">${esc(r.pl)}</div>
+      <div class="row wrap">${hasSpeech()?'<button class="btn sm sp" data-m="say" data-t="'+esc(r.es)+'">▶ Odsłuchaj</button>':''}<button class="btn sm sp ${saved&&!saved.x?'':'pri'}" data-m="add" ${saved&&!saved.x?'disabled':''}>${saved&&!saved.x?'✓ W fiszkach':'+ Zapamiętaj (fiszka)'}</button></div></div>
+    ${r.alt.length?`<div class="card col" style="gap:6px"><div class="lbl">Można też</div>${r.alt.map(a=>`<div class="row"><div class="sp"><b>${esc(a.es)}</b> <span class="small mut">${esc(a.pl)}${a.u?' · '+esc(a.u):''}</span></div>${hasSpeech()?`<button class="btn sm ghost" data-m="say" data-t="${esc(a.es)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>`:''}
+    ${r.przyklady.length?`<div class="card col" style="gap:6px"><div class="lbl">Przykłady</div>${r.przyklady.map(a=>`<div class="row"><div class="sp">${esc(a.es)}<div class="small mut">${esc(a.pl)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-m="say" data-t="${esc(a.es)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>`:''}
+    ${r.uwaga?`<div class="small mut">${esc(r.uwaga)}</div>`:''}
+    ${SM?`<details class="card"><summary><b style="color:var(--fg)">Użyj w zdaniu</b></summary><div class="col" style="margin-top:10px"><div class="small mut">Napisz własne zdanie po hiszpańsku z tym wyrażeniem. Sofia je sprawdzi.</div><textarea id="truse" rows="2" placeholder="Escribe una frase…" autocapitalize="sentences" autocorrect="off" spellcheck="false"></textarea><button class="btn" data-m="use">Sprawdź zdanie</button><div id="trfb"></div></div></details>`:''}`;
+}
+function openTranslator(pref){
+  const paint=()=>{const e=$('#trres');if(e)e.innerHTML=trResHTML()};
+  showModal(`<div class="row"><h2 class="sp">Tłumacz</h2><button class="btn sm ghost" data-m="close" aria-label="Zamknij">✕</button></div>
+    <div class="col" style="gap:8px"><textarea id="trin" rows="2" placeholder="Wpisz po polsku albo po hiszpańsku…" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+    <div class="chars">${CHARS.map(c=>`<button data-m="ch" data-c="${c}" type="button">${c}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost sm" data-m="clr">Wyczyść</button><span class="sp"></span><button class="btn pri" data-m="go">Tłumacz</button></div></div>
+    <div id="trres" class="col" style="gap:10px"></div>`,async b=>{
+    const a=b.dataset.m,inp=$('#trin');
+    if(a==='close')closeModal();
+    else if(a==='ch'){const s=inp.selectionStart??inp.value.length;inp.value=inp.value.slice(0,s)+b.dataset.c+inp.value.slice(inp.selectionEnd??s);inp.focus();try{inp.setSelectionRange(s+1,s+1)}catch{}}
+    else if(a==='clr'){inp.value='';TRST.r=null;TRST.err='';paint();inp.focus()}
+    else if(a==='say')speak(b.dataset.t);
+    else if(a==='rec'){const x=(S.tr||[])[+b.dataset.i];if(x){inp.value=x.pl;TRST.r={es:x.es,pl:x.pl,alt:[],przyklady:x.ex?[{es:x.ex,pl:''}]:[],uwaga:'',dir:'pl-es'};TRST.err='';paint()}}
+    else if(a==='add'){const r=TRST.r;if(!r)return;const res=addCardOnce({key:'h:'+fold(norm(r.es)),es:r.es,pl:r.pl,ex:(r.przyklady[0]&&r.przyklady[0].es)||'',tg:['tłumacz'],src:'h',fd:r.es.split(/\s+/).length>3?'pl-es':undefined});
+      toast(res.isNew?'Dodano do fiszek':'Już masz to w fiszkach');paint()}
+    else if(a==='use'){const t=$('#truse').value.trim(),fb=$('#trfb');if(t.length<4){toast('Napisz zdanie');return}
+      fb.innerHTML='<span class="mut">Sofia sprawdza…</span>';b.disabled=true;
+      try{const L=LVN[curLevel()];const o=await withTimeout(SM.json(`Jesteś życzliwą nauczycielką hiszpańskiego. Uczeń (Polak, poziom ${L}) miał ułożyć własne zdanie po hiszpańsku z wyrażeniem „${TRST.r.es}” (${TRST.r.pl}). Napisał: """${t}""". Zwróć WYŁĄCZNIE JSON: {"ocena":1,"poprawione":"zdanie poprawione po hiszpańsku, minimalne zmiany","uwagi":"1–2 krótkie uwagi po polsku"}. ocena: 3 = dobrze, 2 = drobne błędy, 1 = poważne błędy lub nie użył wyrażenia.`,{modelTier:'default',cache:false}),40000);
+        const oc=+(o&&o.ocena)||2;fb.innerHTML=`<div class="fb ${oc>=2?'good':'wrong'}"><div>${'★'.repeat(oc)}${'☆'.repeat(3-oc)}</div>${o.poprawione?`<div>Poprawnie: <b>${esc(o.poprawione)}</b></div>`:''}${o.uwagi?`<div class="small">${esc(String(o.uwagi))}</div>`:''}</div>`;recQ('write',oc>=2)}
+      catch{fb.innerHTML='<span class="mut">Nie udało się sprawdzić. Spróbuj ponownie.</span>'}
+      b.disabled=false}
+    else if(a==='go')await run();
+  });
+  async function run(){
+    const inp=$('#trin'),q=inp.value.trim();if(!q||TRST.busy)return;
+    TRST.q=q;TRST.err='';TRST.r=null;TRST.busy=true;const tok=++TRST.tok;paint();
+    let r=null;
+    if(SM){try{r=await trAsk(q)}catch(e){r=trLocal(q);if(!r)TRST.err='Nie udało się przetłumaczyć. Sprawdź połączenie i spróbuj ponownie.'}}
+    else{r=trLocal(q);if(!r)TRST.err='Bez Claude\'a umiem tylko słowa ze słownika apki. Tego tu nie ma.'}
+    if(tok!==TRST.tok)return;
+    TRST.busy=false;TRST.r=r;
+    if(r){S.tr=(S.tr||[]).filter(x=>x.es.toLowerCase()!==r.es.toLowerCase());S.tr.unshift({es:r.es,pl:r.pl,ex:(r.przyklady[0]&&r.przyklady[0].es)||'',at:Date.now()});S.tr=S.tr.slice(0,40);touch('core')}
+    paint();
+  }
+  const inp=$('#trin');
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run()}});
+  TRST.r=null;TRST.err='';TRST.busy=false;paint();
+  if(pref){inp.value=pref;run()}
+  else try{if(!matchMedia('(pointer:coarse)').matches)setTimeout(()=>inp.focus(),50)}catch{}
+}
+A.tr=()=>openTranslator();
 
 // ====================== PLAN / MAPA ======================
 function heatmap(){
