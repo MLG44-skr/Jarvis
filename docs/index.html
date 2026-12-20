@@ -130,6 +130,14 @@ details>summary{cursor:pointer;color:var(--mut);font-size:calc(14px*var(--fs));p
 .dotd.part{background:#2b4a3b}.dotd.on{background:var(--ok)}.dotd.now{outline:1.5px solid var(--fg);outline-offset:1px}
 .w{border-bottom:1px dotted var(--mut);border-radius:2px;cursor:pointer}.w:active{background:var(--card2);color:var(--acc)}
 .rd{overflow-wrap:anywhere}
+.book{font-family:Georgia,"Iowan Old Style","Palatino Linotype",Palatino,serif;display:flex;flex-direction:column;gap:4px}
+.book .lbl{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.bt{margin:2px 0 4px;font-size:calc(30px*var(--fs));line-height:1.18;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.bsub{font-style:italic;margin-bottom:10px;font-size:calc(16px*var(--fs))}
+.bp p{margin:0 0 16px;font-size:calc(20px*var(--fs));line-height:1.85;text-indent:1.4em;overflow-wrap:anywhere}
+.bp .bpl{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:-6px 0 18px;padding-left:12px;border-left:2px solid var(--line);line-height:1.55}
+.book .w{border-bottom:1px dotted rgba(143,153,168,.35)}
+.spk.sm{width:34px;height:34px;margin-left:6px;vertical-align:middle;text-indent:0;display:inline-grid;place-items:center}
 .mohd{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:14px 2px;font-weight:700;font-size:calc(18px*var(--fs));text-align:left;color:var(--fg)}
 details.card>summary,summary.sm{color:var(--fg);font-weight:600;font-size:calc(17px*var(--fs));padding:6px 0;list-style-position:inside}
 .h1{margin:0;font-size:calc(28px*var(--fs));line-height:1.15;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
@@ -868,9 +876,42 @@ const hintOf=a=>{const s=splitAlts(a)[0]||'';return s.split(' ').map(w=>w[0]+'_'
 let VOICE=null;
 const hasSpeech=()=>{try{return 'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'}catch{return false}};
 function pickVoice(){try{const vs=speechSynthesis.getVoices();VOICE=vs.find(v=>/^es[-_]ES/i.test(v.lang))||vs.find(v=>/^es/i.test(v.lang))||null}catch{}}
+const TTS={calls:0,starts:0,ends:0,errs:[],last:''};
+let CURUTT=null; // referencja zapobiega zgarbowaniu wypowiedzi przez przeglądarkę
 function speak(t,rate){
-  if(!hasSpeech())return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/\(.*?\)/g,' ').replace(/\//g,', '));u.lang='es-ES';if(VOICE)u.voice=VOICE;u.rate=rate||S.settings.rate||0.9;speechSynthesis.speak(u)}catch{}
+  const text=String(t).replace(/\(.*?\)/g,' ').replace(/\//g,', ').replace(/\s+/g,' ').trim();
+  if(!text)return;
+  if(!hasSpeech()){toast('Ta przeglądarka nie ma syntezy mowy');return}
+  const ss=speechSynthesis;TTS.calls++;TTS.last=text.slice(0,40);
+  const go=()=>{
+    try{
+      if(!VOICE)pickVoice();
+      const u=new SpeechSynthesisUtterance(text);CURUTT=u;
+      u.lang=(VOICE&&VOICE.lang)||'es-ES';if(VOICE)u.voice=VOICE;
+      u.rate=rate||S.settings.rate||0.9;u.pitch=1;u.volume=1;
+      u.onstart=()=>{u._s=1;TTS.starts++};
+      u.onend=()=>{TTS.ends++};
+      u.onerror=e=>{const c=(e&&e.error)||'error';if(c!=='interrupted'&&c!=='canceled'){TTS.errs.push(c);toast('Odsłuch: błąd „'+c+'”. Sprawdź ustawienia dźwięku (⚙)')}};
+      try{ss.resume()}catch{}
+      ss.speak(u);
+      setTimeout(()=>{if(CURUTT===u&&!u._s&&!ss.speaking)toast('Brak dźwięku z głosu. Sprawdź głośność i tryb cichy (⚙ → Dźwięk)')},2500);
+    }catch(e){TTS.errs.push(String(e&&e.message||e));toast('Odsłuch nie działa w tym widoku (⚙ → Dźwięk)')}
+  };
+  // bez cancel() tuż przed speak() (iOS gubi wtedy nową wypowiedź); przerywamy tylko to, co aktualnie gra
+  try{if(ss.speaking||ss.pending){ss.cancel();setTimeout(go,150)}else go()}catch{go()}
+}
+let AUDIOCTX=null;
+function beep(){ // test samego dźwięku w telefonie, bez syntezy mowy
+  try{
+    AUDIOCTX=AUDIOCTX||new (window.AudioContext||window.webkitAudioContext)();AUDIOCTX.resume&&AUDIOCTX.resume();
+    const o=AUDIOCTX.createOscillator(),g=AUDIOCTX.createGain();o.frequency.value=660;g.gain.value=0.2;o.connect(g);g.connect(AUDIOCTX.destination);o.start();o.stop(AUDIOCTX.currentTime+0.35);
+    toast('Pik wysłany. Jeśli go nie słyszysz: głośność lub tryb cichy');
+  }catch(e){toast('Dźwięk (WebAudio) niedostępny: '+(e&&e.message||e))}
+}
+function ttsReport(){
+  let vs=[];try{vs=speechSynthesis.getVoices()}catch{}
+  const es=vs.filter(v=>/^es/i.test(v.lang));
+  return `Synteza mowy: ${hasSpeech()?'jest':'brak'} · głosów: ${vs.length}, hiszpańskich: ${es.length}${es.length?' ('+es.slice(0,3).map(v=>v.name+' '+v.lang).join(', ')+')':''}\nWybrany głos: ${VOICE?VOICE.name+' '+VOICE.lang:'(domyślny systemowy)'}\nPróby: ${TTS.calls} · start: ${TTS.starts} · koniec: ${TTS.ends}\nBłędy: ${TTS.errs.length?TTS.errs.join(', '):'brak'}`;
 }
 if(hasSpeech()){pickVoice();try{speechSynthesis.onvoiceschanged=pickVoice}catch{}}
 
@@ -971,23 +1012,24 @@ function updateHeader(){
 }
 
 // ====================== DZIŚ ======================
-const STEPS=['fc','lesson','story','quiz','sofia'];
+const STEPS=['fc','lesson','story','drill','quiz','sofia'];
+const stepsNow=()=>S.settings.mode===15?STEPS.filter(k=>k!=='drill'):STEPS; // tryb 30 min ma dodatkowy krok z gramatyki
 // rozmiar porcji i cel czasowy sesji (czas liczy się z aktywności, także przy czytaniu)
-const SZ=()=>S.settings.mode===15?{cards:15,quiz:10,sofia:4,min:15}:{cards:30,quiz:20,sofia:8,min:30};
+const SZ=()=>S.settings.mode===15?{cards:12,quiz:8,sofia:3,min:15,drill:0}:{cards:25,quiz:14,sofia:6,min:30,drill:14};
 const sessionSec=()=>{const d=dayRec();return Math.max(0,(d.sec||0)-(d.base||0))};
 const timeOk=()=>sessionSec()>=SZ().min*60*0.9;
 const fmtClock=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
 function vToday(m){
   const wi=curWeekIdx(),W=WEEKS[wi],d=dayInWeek(),F=DAYFOCUS[d],lv=curLevel(),day=dayRec(),mode=S.settings.mode,Z=SZ();
   const due=dueCards().length,cap=Z.cards,nq=Z.quiz,ns=Z.sofia;
-  const all=()=>STEPS.every(k=>day.steps[k]);
+  const all=()=>stepsNow().every(k=>day.steps[k]);
   if(!day.steps.fc&&due===0&&!all()){day.steps.fc=1;touch('core')}
   const finished=all()&&!day.fill,dl=planDelta();
   const dlChip=dl===0?['Na bieżąco','ok']:dl>0?[`Do przodu +${dl} dn.`,'ok']:[`Do tyłu ${dl} dn.`,'bad'];
   const pct=Math.round(S.planDay/ND*100);
-  const nextKey=STEPS.find(k=>!day.steps[k]);
-  const det={fc:due?`${Math.min(due,cap)} z ${due} kart · ok. ${Math.max(1,Math.round(Math.min(due,cap)*12/60))} min`:'Brak kart do powtórki',lesson:`${F.t} · ok. 4 min`,story:`Historyjka (2 min czytania) i ćwiczenia · ok. 5 min`,quiz:`${nq} pytań · ok. ${Math.round(nq*22/60)} min`,sofia:`${ns} wymian, temat: ${W[3].toLowerCase()} · ok. ${Math.round(ns*70/60)} min${GOAL&&!day.steps.sofia?` (${GOAL.got}/${GOAL.need})`:''}`};
-  const ttl={fc:'Powtórka fiszek',lesson:'Nowa lekcja',story:'Historyjka dnia',quiz:'Quiz',sofia:'Rozmowa z Sofią'};
+  const nextKey=stepsNow().find(k=>!day.steps[k]);
+  const det={fc:due?`${Math.min(due,cap)} z ${due} kart · ok. ${Math.max(1,Math.round(Math.min(due,cap)*12/60))} min`:'Brak kart do powtórki',lesson:`${F.t} · ok. 4 min`,story:`Rozdział powieści i ćwiczenia z tekstu · ok. ${mode===15?7:11} min`,drill:`${Z.drill} ćwiczeń z gramatyki tygodnia · ok. 6 min`,quiz:`${nq} pytań · ok. ${Math.round(nq*22/60)} min`,sofia:`${ns} wymian, temat: ${W[3].toLowerCase()} · ok. ${Math.round(ns*70/60)} min${GOAL&&!day.steps.sofia?` (${GOAL.got}/${GOAL.need})`:''}`};
+  const ttl={fc:'Powtórka fiszek',lesson:'Nowa lekcja',story:'Czytanie: rozdział dnia',drill:'Gramatyka w praktyce',quiz:'Quiz',sofia:'Rozmowa z Sofią'};
   const dots=Array.from({length:14},(_,i)=>{const s=fromDnum(todayN()-13+i),r=S.days[s];return `<i class="dotd ${r?.n>0?'on':r?.sec>60?'part':''} ${i===13?'now':''}" title="${fmtDate(s)}"></i>`}).join('');
   const lagHint=dl<=-3?`<div class="small mut">Plan przesunął się o ${-dl} dn. Nic nie przepadło: kontynuujesz od miejsca, w którym skończyłeś. Żeby nadrobić, wybierz tryb 30 min albo zrób sesje bonusowe.</div>`:'';
   m.innerHTML=`
@@ -1005,7 +1047,7 @@ function vToday(m){
   ${finished?`<div class="card col"><h2 class="ok">Dzień zaliczony ✓</h2><p class="mut">Seria: <b style="color:var(--fg)">${streak()}</b> dn. · Dziś: ${fmtMin(day.sec)}. ${dl>0?'Jesteś do przodu z planem.':''}</p>
     <button class="btn pri full" data-a="bonus">Bonus: kolejny dzień planu</button>
     <div class="small mut">Bonus przesuwa plan o jeden dzień do przodu (dzień ${d+1<7?d+2:1} tygodnia ${d+1<7?wi+1:Math.min(NW,wi+2)}).</div></div>`:''}
-  <div class="col">${STEPS.map((k,i)=>`<div class="step ${day.steps[k]?'done':k===nextKey?'next':''}"><div class="n">${day.steps[k]?'✓':i+1}</div><div class="sp"><b>${ttl[k]}</b><div class="small mut">${esc(det[k])}</div></div><button class="btn sm ${k===nextKey&&!finished?'pri':''}" data-a="step" data-s="${k}">${day.steps[k]?'Jeszcze raz':'Start'}</button></div>`).join('')}</div>
+  <div class="col">${stepsNow().map((k,i)=>`<div class="step ${day.steps[k]?'done':k===nextKey?'next':''}"><div class="n">${day.steps[k]?'✓':i+1}</div><div class="sp"><b>${ttl[k]}</b><div class="small mut">${esc(det[k])}</div></div><button class="btn sm ${k===nextKey&&!finished?'pri':''}" data-a="step" data-s="${k}">${day.steps[k]?'Jeszcze raz':'Start'}</button></div>`).join('')}</div>
   ${finished?'':`<div class="row"><span class="sp"></span><button class="btn sm ghost" data-a="manual">Zrobiłem to poza apką — odhacz dzień</button></div>`}`;
 }
 const A={};
@@ -1030,7 +1072,7 @@ A.manual=async()=>{if(await confirmBox('Oznaczyć dzisiejszy dzień planu jako z
 function completeSession(){const day=dayRec();day.n=(day.n||0)+1;if(S.planDay<ND)S.planDay++;STEPS.forEach(k=>day.steps[k]=1);day.fill=false;day.mode=S.settings.mode;GOAL=null;touch('core');toast('Dzień zaliczony — seria: '+streak())}
 function markStep(k){
   const day=dayRec();if(day.steps[k])return;day.steps[k]=1;touch('core');
-  if(STEPS.every(x=>day.steps[x])){
+  if(stepsNow().every(x=>day.steps[x])){
     if(timeOk())completeSession();
     else{day.fill=true;touch('core');toast('Kroki zrobione. Brakuje jeszcze czasu do celu sesji')}
   }
@@ -1038,6 +1080,7 @@ function markStep(k){
 function startStep(k){
   const mode=S.settings.mode,Z=SZ();
   if(k==='story'){openStory();return}
+  if(k==='drill'){openDrill();return}
   if(k==='fc'){const cap=Z.cards;const list=dueCards().sort((a,b)=>a.due-b.due||Math.random()-.5).slice(0,cap);
     if(!list.length){markStep('fc');render();toast('Brak kart do powtórki — krok zaliczony');return}
     runReview(list,{onDone:()=>markStep('fc')});return}
@@ -1049,91 +1092,168 @@ function startStep(k){
     go('sofia')}
 }
 
-// ====================== HISTORYJKA DNIA ======================
-let LIVEG={},storyTok=0;
+// ====================== HISTORYJKA DNIA (książkowa, ciągła powieść) ======================
+let LIVEG={},storyTok=0,drillTok=0;
+const INFLIGHT={};
+const WPM={A1:55,A2:75,B1:100,B2:130}; // tempo czytania ucznia (słów/min)
+const bookMeta=()=>{const f=Object.values(S.stories||{}).filter(s=>s&&s.z&&s.bk).sort((a,b)=>a.pd-b.pd)[0];return f?f.bk:null};
 function storyPrompt(){
-  const wi=curWeekIdx(),W=WEEKS[wi],L=LVN[levelOfWeek(wi+1)],d=dayInWeek()+1;
+  const pd=capPD(),wi=curWeekIdx(),W=WEEKS[wi],L=LVN[levelOfWeek(wi+1)];
   const words=VOC.filter(v=>v.w===wi+1).map(v=>v.es+' = '+v.pl).join('; ');
-  const len={A1:'90–120',A2:'130–170',B1:'190–240',B2:'260–320'}[L];
-  return `Napisz po hiszpańsku historyjkę do czytania (ok. ${len} słów, czytanie ok. 2 minut) dla Polaka uczącego się hiszpańskiego na poziomie ${L}.
-TEMAT TYGODNIA: „${W[3]}” (tydzień: „${W[0]}”). GRAMATYKA TYGODNIA: ${W[1]} — użyj jej naturalnie kilka razy.
-SŁOWNICTWO TYGODNIA do wplecenia (jak najwięcej, naturalnie): ${words}.
-To dzień ${d} z 7 tego tygodnia: wymyśl INNĄ sytuację i innych bohaterów niż w pozostałych dniach (np. dzień 1 — poranek w domu, dzień 2 — sklep, dzień 3 — spotkanie ze znajomymi, dzień 4 — w drodze, dzień 5 — w pracy lub szkole, dzień 6 — wyjście wieczorem, dzień 7 — niedziela z rodziną; zawsze związane z tematem tygodnia).
-Poziom ${L}: krótkie, proste zdania, nic trudniejszego niż ${L}. Fabuła ma mieć początek, środek i zakończenie. Bez wulgaryzmów.
-Zwróć WYŁĄCZNIE JSON (bez markdown): {"tytul":"tytuł po hiszpańsku","tytul_pl":"tytuł po polsku","zdania":[{"es":"zdanie","pl":"tłumaczenie"}],"slowka":[{"forma":"jedno słowo dokładnie tak, jak w tekście, małymi literami","lemat":"forma słownikowa (rzeczownik z rodzajnikiem, czasownik w bezokoliczniku)","pl":"znaczenie po polsku"}],"pytania":[{"p":"pytanie po polsku o treść","dobra":"krótka poprawna odpowiedź po polsku","zle":["zła","zła","zła"]}]}
-Wymagania: "zdania" = cała historyjka zdanie po zdaniu w kolejności, każde z polskim tłumaczeniem; "slowka" = 18–24 najważniejszych słów z tekstu (bez rodzajników, przyimków i spójników), każde w formie z tekstu; "pytania" = 3 pytania sprawdzające rozumienie.`;
+  const len={A1:'220–280',A2:'300–380',B1:'380–460',B2:'460–560'}[L];
+  const prev=Object.values(S.stories||{}).filter(s=>s&&s.z&&s.sum&&s.pd<pd).sort((a,b)=>a.pd-b.pd).slice(-4),bk=bookMeta();
+  const cont=bk?`KONTYNUUJESZ POWIEŚĆ „${bk.t}” (${bk.o}).\nDOTĄD: ${prev.map(s=>`Rozdział ${s.pd+1} („${s.t}”): ${s.sum}`).join(' ')}\nNapisz ROZDZIAŁ ${pd+1}: logiczna kontynuacja, ci sami bohaterowie, nowe wydarzenia, konsekwencje poprzednich scen.`
+    :`To PIERWSZY rozdział nowej powieści (obyczajowej z wątkiem tajemnicy lub przygody), pisanej dla uczących się języka. Wymyśl sympatycznego bohatera z hiszpańskim imieniem, miejsce akcji i zawiązanie fabuły z wyraźnym celem lub zagadką, i opisz je w polu "ksiazka".`;
+  return `Jesteś autorem lektur dla uczących się hiszpańskiego. ${cont}
+Napisz rozdział o długości ok. ${len} słów dla Polaka na poziomie ${L}. Ma brzmieć jak strona dobrej, wciągającej książki: konkretne szczegóły (miejsca, zapachy, emocje), żywe dialogi, odrobina humoru, napięcie i na końcu haczyk zachęcający do czytania dalej. Fabuła musi mieć sens i logikę, bez przypadkowych skoków.
+TEMAT TYGODNIA: „${W[3]}” (tydzień: „${W[0]}”). W tym rozdziale akcja ma naturalnie dotyczyć tego tematu. GRAMATYKA TYGODNIA: ${W[1]} — użyj jej naturalnie kilka razy.
+SŁOWNICTWO TYGODNIA do wplecenia (jak najwięcej): ${words}.
+Poziom ${L}: zdania krótkie lub średnie i poprawne, nic trudniejszego niż ${L}; dialogi w cudzysłowie. Bez wulgaryzmów.
+Zwróć WYŁĄCZNIE JSON (bez markdown): {"ksiazka":{"tytul":"…","opis":"bohaterowie, miejsce, wątek: 2 zdania po polsku"},"tytul":"tytuł rozdziału po hiszpańsku","tytul_pl":"po polsku","streszczenie":"3 zdania po polsku: co się wydarzyło","akapity":[[{"es":"zdanie","pl":"tłumaczenie"}]],"slowka":[{"forma":"…","lemat":"…","pl":"…"}],"pytania":[{"p":"…","dobra":"…","zle":["…","…","…"]}]}
+Wymagania: "ksiazka" tylko w pierwszym rozdziale (w kolejnych pomiń); "akapity" = tablica akapitów (4–7), każdy to tablica zdań z polskim tłumaczeniem; "slowka" = 22–28 najważniejszych słów z tekstu (bez rodzajników, przyimków i spójników), jedno słowo w formie z tekstu, małymi literami, z formą słownikową i znaczeniem; "pytania" = 4 pytania sprawdzające rozumienie, krótkie odpowiedzi po polsku.`;
 }
 function normStory(o){
   if(!o||typeof o!=='object')return null;
-  const z=(Array.isArray(o.zdania)?o.zdania:[]).map(x=>[String(x&&x.es||'').trim().slice(0,320),String(x&&x.pl||'').trim().slice(0,320)]).filter(x=>x[0]);
-  if(z.length<3)return null;
-  const w=(Array.isArray(o.slowka)?o.slowka:[]).map(x=>[String(x&&x.forma||'').trim().toLowerCase().slice(0,40),String(x&&x.lemat||'').trim().slice(0,50),String(x&&x.pl||'').trim().slice(0,80)]).filter(x=>x[0]&&x[2]&&!/\s/.test(x[0])).slice(0,30);
-  const q=(Array.isArray(o.pytania)?o.pytania:[]).map(x=>{const zl=(Array.isArray(x&&x.zle)?x.zle:[]).map(String).filter(Boolean);return x&&x.p&&x.dobra&&zl.length>=2?[String(x.p),String(x.dobra),...zl.slice(0,3)]:null}).filter(Boolean).slice(0,4);
-  return {t:String(o.tytul||'Historyjka dnia').slice(0,80),tp:String(o.tytul_pl||'').slice(0,100),z,w,q};
+  const raw=Array.isArray(o.akapity)?o.akapity:(Array.isArray(o.zdania)?[o.zdania]:[]);
+  const paras=raw.map(p=>(Array.isArray(p)?p:[]).map(x=>[String(x&&x.es||'').trim().slice(0,360),String(x&&x.pl||'').trim().slice(0,360)]).filter(x=>x[0])).filter(p=>p.length);
+  const z=paras.flat();if(z.length<6)return null;
+  const w=(Array.isArray(o.slowka)?o.slowka:[]).map(x=>[String(x&&x.forma||'').trim().toLowerCase().slice(0,40),String(x&&x.lemat||'').trim().slice(0,50),String(x&&x.pl||'').trim().slice(0,80)]).filter(x=>x[0]&&x[2]&&!/\s/.test(x[0])).slice(0,34);
+  const q=(Array.isArray(o.pytania)?o.pytania:[]).map(x=>{const zl=(Array.isArray(x&&x.zle)?x.zle:[]).map(String).filter(Boolean);return x&&x.p&&x.dobra&&zl.length>=2?[String(x.p),String(x.dobra),...zl.slice(0,3)]:null}).filter(Boolean).slice(0,5);
+  const bk=o.ksiazka&&o.ksiazka.tytul?{t:String(o.ksiazka.tytul).slice(0,80),o:String(o.ksiazka.opis||'').slice(0,300)}:null;
+  return {t:String(o.tytul||'Rozdział').slice(0,80),tp:String(o.tytul_pl||'').slice(0,100),z,par:paras.map(p=>p.length),w,q,sum:String(o.streszczenie||'').slice(0,420),bk};
 }
 function staticStory(){ // zapas: gotowy tekst z planu, gdy Claude jest niedostępny
   const wi=curWeekIdx(),T=TEXTS.filter(t=>t.w<=wi+1).pop()||TEXTS[0];
   const z=(T.es.match(/[^.!?]+[.!?]*/g)||[T.es]).map(s=>[s.trim(),'']).filter(x=>x[0]);
   const w=T.g.split(';').map(p=>{const i=p.indexOf('=');return i>0?[p.slice(0,i).trim().toLowerCase(),'',p.slice(i+1).trim()]:null}).filter(x=>x&&x[2]&&!/\s/.test(x[0]));
-  return {t:T.t,tp:'',z,tr:T.pl,w,q:T.q.map(a=>a.slice()),static:1};
+  return {t:T.t,tp:'',z,par:[z.length],tr:T.pl,w,q:T.q.map(a=>a.slice()),static:1};
 }
-async function ensureStory(force){
-  S.stories=S.stories||{};const pd=capPD();
-  if(S.stories[pd]&&!force)return S.stories[pd];
-  let st=null;
-  if(SM){try{st=normStory(await SM.json(storyPrompt(),{modelTier:'default',cache:false}))}catch(e){st=null}}
-  if(!st)st=staticStory();
-  st.pd=pd;st.at=Date.now();S.stories[pd]=st;touch('stories');return st;
+function ensureStory(force){
+  S.stories=S.stories||{};const pd=capPD(),key='st'+pd;
+  const have=S.stories[pd];
+  if(have&&have.z&&!force)return Promise.resolve(have);
+  if(INFLIGHT[key])return INFLIGHT[key];
+  INFLIGHT[key]=(async()=>{
+    let st=null;
+    if(SM){try{st=normStory(await SM.json(storyPrompt(),{modelTier:'default',cache:false}))}catch(e){st=null}}
+    if(!st)st=staticStory();
+    const old=S.stories[pd];st.pd=pd;st.at=Date.now();if(old&&old.dr)st.dr=old.dr;S.stories[pd]=st;touch('stories');return st;
+  })().finally(()=>{delete INFLIGHT[key]});
+  return INFLIGHT[key];
 }
 async function openStory(force){
   const tok=++storyTok,ov=openOv({onCancel:()=>{storyTok++}});
   const have=S.stories&&S.stories[capPD()];
-  if(!have||force)ov.body.innerHTML=`<div class="card col"><h2>Piszę historyjkę na dziś…</h2><p class="mut">Temat: ${esc(WEEKS[curWeekIdx()][3])}. To zajmie kilkanaście sekund.</p></div>`;
+  if(!(have&&have.z)||force)ov.body.innerHTML=`<div class="card col"><h2>Piszę dzisiejszy rozdział…</h2><p class="mut">Temat: ${esc(WEEKS[curWeekIdx()][3])}. Dłuższy tekst powstaje nawet do minuty, możesz poczekać.</p></div>`;
   let st;try{st=await ensureStory(force)}catch{st=staticStory()}
   if(tok!==storyTok||$('#ov').hidden)return;
   renderStory(ov,st);
+  if(SM&&stepsNow().includes('drill'))ensureDrills().catch(()=>{}); // ćwiczenia z gramatyki przygotują się w tle
 }
+function addStoryWords(st){let k=0;st.w.forEach(([f,l,p])=>{if(addCardOnce({key:'h:'+fold(norm(f)),es:l&&/^(el|la|los|las|un|una)\s/i.test(l)?l:f,pl:p,tg:['historyjka'],src:'h'}).isNew)k++});st.added=1;touch('stories');return k}
 function renderStory(ov,st){
   LIVEG={};st.w.forEach(([f,l,p])=>{LIVEG[f]={pl:p,lem:l}});
-  const nWords=st.z.reduce((a,x)=>a+x[0].split(WORDRE).filter((_,i)=>i%2).length,0),full=st.z.map(x=>x[0]).join(' ');
-  ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${LVN[curLevel()]}</span><span class="chip">${nWords} słów · ok. 2 min</span>${st.static?'<span class="chip">tekst z zapasu</span>':''}</div>
-  <div class="col" style="gap:4px"><h1 class="h1" data-ctx>${wordify(st.t)}</h1>${st.tp?`<div class="mut">${esc(st.tp)}</div>`:''}</div>
-  <div class="card col" style="gap:14px">${st.z.map(([es,pl])=>`<div class="row" style="align-items:flex-start" data-ctx><div class="sp"><div class="rd" style="font-size:calc(20px*var(--fs));line-height:1.7">${wordify(es)}</div>${pl?`<div class="small mut trn" hidden>${esc(pl)}</div>`:''}</div>${hasSpeech()?`<button class="spk" data-a="spk" data-t="${esc(es)}" aria-label="Odsłuchaj zdanie">▶</button>`:''}</div>`).join('')}${st.tr?`<div class="small mut trn" hidden>${esc(st.tr)}</div>`:''}</div>
+  const L=LVN[curLevel()],par=st.par||[st.z.length],bk=bookMeta();
+  const nWords=st.z.reduce((a,x)=>a+x[0].split(WORDRE).filter((_,i)=>i%2).length,0),mins=Math.max(2,Math.round(nWords/(WPM[L]||80)));
+  let idx=0;const paras=par.map(n=>{const s=st.z.slice(idx,idx+n);idx+=n;return s});
+  ov.body.innerHTML=`<div class="row wrap"><span class="chip acc">${L}</span><span class="chip">${nWords} słów · ok. ${mins} min czytania</span>${st.static?'<span class="chip">tekst z zapasu</span>':''}</div>
+  <div class="book">
+    <div class="lbl">${st.static?'Tekst dnia':`Rozdział ${(st.pd??capPD())+1}${bk?' · '+esc(bk.t):''}`}</div>
+    <h1 class="bt" data-ctx>${wordify(st.t)}</h1>${st.tp?`<div class="mut bsub">${esc(st.tp)}</div>`:''}
+    ${paras.map(p=>`<div class="bp" data-ctx><p>${p.map(x=>wordify(x[0])).join(' ')}${hasSpeech()?`<button class="spk sm" data-a="spk" data-t="${esc(p.map(x=>x[0]).join(' '))}" aria-label="Odsłuchaj akapit">▶</button>`:''}</p><div class="small mut trn bpl" hidden>${esc(p.map(x=>x[1]).filter(Boolean).join(' '))}</div></div>`).join('')}
+    ${st.tr?`<div class="small mut trn bpl" hidden>${esc(st.tr)}</div>`:''}
+  </div>
   <div class="row wrap">${hasSpeech()?'<button class="btn sm" data-q="read">▶ Czytaj całość</button><button class="btn sm" data-q="slow">Wolniej</button>':''}<button class="btn sm" data-q="tr">Pokaż tłumaczenie</button></div>
-  <div class="card col"><h3>Słówka z historyjki (${st.w.length})</h3><div class="col">${st.w.map(([f,l,p])=>`<div class="row"><div class="sp"><b>${esc(f)}</b>${l&&l.toLowerCase()!==f?` <span class="small mut">(${esc(l)})</span>`:''}<div class="small mut">${esc(p)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-a="spk" data-t="${esc(f)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>
-    <button class="btn" data-q="addw">Dodaj słówka do fiszek</button></div>
-  <button class="btn pri full" data-q="quiz">Ćwiczenia z historyjki: dyktando, luki, pytania</button>
-  ${SM&&!st.static?'<button class="btn ghost full" data-q="regen">Wygeneruj inną historyjkę</button>':''}`;
+  <div class="card col"><h3>Słówka z rozdziału (${st.w.length})</h3><div class="col">${st.w.map(([f,l,p])=>`<div class="row"><div class="sp"><b>${esc(f)}</b>${l&&l.toLowerCase()!==f?` <span class="small mut">(${esc(l)})</span>`:''}<div class="small mut">${esc(p)}</div></div>${hasSpeech()?`<button class="btn sm ghost" data-a="spk" data-t="${esc(f)}" aria-label="Odsłuchaj">▶</button>`:''}</div>`).join('')}</div>
+    <button class="btn" data-q="addw">Dodaj słówka do fiszek</button><div class="small mut">Po ćwiczeniach słówka dodadzą się do fiszek same.</div></div>
+  <button class="btn pri full" data-q="quiz">Ćwiczenia z rozdziału: dyktando, luki, pytania</button>
+  ${SM?`<button class="btn ghost full" data-q="regen">${st.static?'Spróbuj wygenerować rozdział książki':'Wygeneruj inny rozdział'}</button>`:''}`;
   delegate(ov.body,{
-    read:()=>speak(full),slow:()=>speak(full,0.65),
+    read:()=>speak(st.z.map(x=>x[0]).join(' ')),slow:()=>speak(st.z.map(x=>x[0]).join(' '),0.65),
     tr:b=>{const hid=$$('.trn',ov.body).some(e=>e.hidden);$$('.trn',ov.body).forEach(e=>e.hidden=!hid);b.textContent=hid?'Ukryj tłumaczenie':'Pokaż tłumaczenie'},
-    addw:()=>{let k=0;st.w.forEach(([f,l,p])=>{if(addCardOnce({key:'h:'+fold(norm(f)),es:l&&/^(el|la|los|las|un|una)\s/i.test(l)?l:f,pl:p,tg:['historyjka'],src:'h'}).isNew)k++});toast(k?`Dodano ${k} fiszek`:'Masz już te słówka w fiszkach')},
-    quiz:()=>{const qs=storyQuiz(st);if(!qs.length){toast('Za mało materiału na ćwiczenia');return}runQuiz(qs,{kind:'historyjka',onDone:()=>{st.done=1;touch('stories');markStep('story')}})},
-    regen:async()=>{if(await confirmBox('Wygenerować nową historyjkę na dziś? Obecna zniknie.','Wygeneruj')){openStory(true)}}
+    addw:()=>{const k=addStoryWords(st);toast(k?`Dodano ${k} fiszek`:'Masz już te słówka w fiszkach')},
+    quiz:()=>{const qs=storyQuiz(st);if(!qs.length){toast('Za mało materiału na ćwiczenia');return}runQuiz(qs,{kind:'historyjka',onDone:()=>{st.done=1;if(!st.added){const k=addStoryWords(st);if(k)toast(`Dodano ${k} słówek z rozdziału do fiszek`)}touch('stories');markStep('story')}})},
+    regen:async()=>{if(await confirmBox('Wygenerować nowy rozdział na dziś? Obecny zniknie.','Wygeneruj')){openStory(true)}}
   });
 }
 function storyQuiz(st){
-  const qs=[],used=new Set(),sents=st.z;
+  const qs=[],used=new Set(),sents=st.z,m15=S.settings.mode===15;
+  const nL=m15?2:3,nG=m15?2:3,nB=m15?0:1,nR=m15?3:4;
   const take=(pred,n)=>shuffle(sents.map((x,i)=>i).filter(i=>!used.has(i)&&pred(sents[i][0]))).slice(0,n);
-  const wc=s=>s.split(/\s+/).length;
-  take(s=>wc(s)>=4&&wc(s)<=12,3).forEach(i=>{used.add(i);qs.push({t:'listen',say:sents[i][0],answers:[sents[i][0]],pl:sents[i][1]||st.tp||'zdanie z historyjki'})});
+  const wc=s=>s.split(/\s+/).length,pl0=i=>sents[i][1]||st.tp||'zdanie z rozdziału';
+  take(s=>wc(s)>=4&&wc(s)<=12,nL).forEach(i=>{used.add(i);qs.push({t:'listen',say:sents[i][0],answers:[sents[i][0]],pl:pl0(i)})});
   let g=0;
   for(const [f] of shuffle(st.w)){
-    if(g>=3)break;
+    if(g>=nG)break;
     const i=sents.findIndex((x,k)=>!used.has(k)&&x[0].split(WORDRE).some((p,j)=>j%2&&p.toLowerCase()===f));
     if(i<0)continue;
     const parts=sents[i][0].split(WORDRE),j=parts.findIndex((p,k)=>k%2&&p.toLowerCase()===f);
     used.add(i);g++;
-    qs.push({t:'gap',choice:false,opts:[],s:{es:sents[i][0],before:parts.slice(0,j).join(''),ans:parts[j],after:parts.slice(j+1).join(''),pl:sents[i][1]||st.tp||'zdanie z historyjki'}});
+    qs.push({t:'gap',choice:false,opts:[],s:{es:sents[i][0],before:parts.slice(0,j).join(''),ans:parts[j],after:parts.slice(j+1).join(''),pl:pl0(i)}});
   }
-  take(s=>wc(s)>=5&&wc(s)<=10,1).forEach(i=>{used.add(i);qs.push({t:'build',s:{es:sents[i][0],pl:sents[i][1]||st.tp||'zdanie z historyjki'},toks:shuffle(sents[i][0].split(' ').map((w,k)=>({w,i:k})))})});
-  (st.q||[]).slice(0,3).forEach(a=>qs.push({t:'read',prompt:a[0],ans:a[1],opts:shuffle(a.slice(1))}));
+  if(nB)take(s=>wc(s)>=5&&wc(s)<=10,nB).forEach(i=>{used.add(i);qs.push({t:'build',s:{es:sents[i][0],pl:pl0(i)},toks:shuffle(sents[i][0].split(' ').map((w,k)=>({w,i:k})))})});
+  (st.q||[]).slice(0,nR).forEach(a=>qs.push({t:'read',prompt:a[0],ans:a[1],opts:shuffle(a.slice(1))}));
   return qs;
+}
+
+// ====================== ĆWICZENIA Z GRAMATYKI (dzienny zestaw) ======================
+function drillPrompt(){
+  const wi=curWeekIdx(),W=WEEKS[wi],L=LVN[levelOfWeek(wi+1)],words=VOC.filter(v=>v.w===wi+1).map(v=>v.es+' = '+v.pl).join('; ');
+  const d=dayInWeek()+1;
+  return `Przygotuj zestaw 16 ćwiczeń z gramatyki i słownictwa dla Polaka uczącego się hiszpańskiego na poziomie ${L}.
+TEMAT GRAMATYCZNY: ${W[1]} (tydzień: „${W[0]}”). Notatka: ${W[2].replace(/\*\*/g,'').replace(/\n/g,' ').slice(0,800)}
+SŁOWNICTWO: ${words}.
+To dzień ${d} z 7: ćwiczenia mają być inne niż w pozostałych dniach tygodnia (inne zdania, inne konteksty), ale wciąż o tym samym temacie.
+Rodzaje: "luki" (zdanie z jedną luką ___ do uzupełnienia jednym słowem; "ans" poprawne słowo, "opts" 3 błędne, ale możliwe odpowiedzi, "pl" tłumaczenie całego zdania), "tlumacz" (polskie zdanie do przetłumaczenia na hiszpański; "es" tablica 1–3 poprawnych wariantów), "popraw" (zdanie z JEDNYM typowym błędem Polaka: "zle", "dobrze", krótkie "wyjasnienie" po polsku), "ukladanka" (poprawne zdanie hiszpańskie 5–9 słów z tłumaczeniem).
+Ilości: luki 6, tlumacz 4, popraw 3, ukladanka 3. Zdania naturalne i zróżnicowane, bez wulgaryzmów.
+Zwróć WYŁĄCZNIE JSON: {"luki":[{"es":"Yo ___ de Polonia.","ans":"soy","opts":["eres","es","somos"],"pl":"Jestem z Polski."}],"tlumacz":[{"pl":"…","es":["…"]}],"popraw":[{"zle":"…","dobrze":"…","wyjasnienie":"…"}],"ukladanka":[{"es":"…","pl":"…"}]}`;
+}
+function normDrill(o){
+  if(!o||typeof o!=='object')return null;
+  const S1=x=>String(x==null?'':x).trim();
+  const luki=(Array.isArray(o.luki)?o.luki:[]).map(x=>x&&{es:S1(x.es),ans:S1(x.ans),opts:(Array.isArray(x.opts)?x.opts:[]).map(S1).filter(Boolean).slice(0,3),pl:S1(x.pl)}).filter(x=>x&&x.es.includes('___')&&x.ans&&x.es.indexOf('___')===x.es.lastIndexOf('___'));
+  const tlumacz=(Array.isArray(o.tlumacz)?o.tlumacz:[]).map(x=>x&&{pl:S1(x.pl),es:(Array.isArray(x.es)?x.es:[x&&x.es]).map(S1).filter(Boolean).slice(0,3)}).filter(x=>x&&x.pl&&x.es.length);
+  const popraw=(Array.isArray(o.popraw)?o.popraw:[]).map(x=>x&&{zle:S1(x.zle),dobrze:S1(x.dobrze),wyjasnienie:S1(x.wyjasnienie)}).filter(x=>x&&x.zle&&x.dobrze&&x.zle!==x.dobrze);
+  const ukl=(Array.isArray(o.ukladanka)?o.ukladanka:[]).map(x=>x&&{es:S1(x.es),pl:S1(x.pl)}).filter(x=>x&&x.es.split(' ').length>=4&&x.pl);
+  if(luki.length+tlumacz.length+popraw.length+ukl.length<6)return null;
+  return {luki,tlumacz,popraw,ukl};
+}
+function ensureDrills(){
+  S.stories=S.stories||{};const pd=capPD(),key='dr'+pd;
+  if(S.stories[pd]&&S.stories[pd].dr)return Promise.resolve(S.stories[pd].dr);
+  if(INFLIGHT[key])return INFLIGHT[key];
+  INFLIGHT[key]=(async()=>{
+    let dr=null;
+    if(SM){try{dr=normDrill(await SM.json(drillPrompt(),{modelTier:'default',cache:false}))}catch(e){dr=null}}
+    if(!dr)dr={static:1};
+    const rec=S.stories[pd]||(S.stories[pd]={pd,at:Date.now()});rec.dr=dr;touch('stories');return dr;
+  })().finally(()=>{delete INFLIGHT[key]});
+  return INFLIGHT[key];
+}
+function drillQuiz(dr,n){
+  if(!dr||dr.static)return buildQuiz(n,['gap','build','pl-es','abcd','gap','build']);
+  const qs=[];
+  dr.luki.forEach(x=>{const m=x.es.indexOf('___');qs.push({t:'gap',choice:x.opts.length>=2,opts:shuffle([x.ans,...x.opts]),s:{es:x.es.replace('___',x.ans),before:x.es.slice(0,m),ans:x.ans,after:x.es.slice(m+3),pl:x.pl||'zdanie z ćwiczeń'}})});
+  dr.tlumacz.forEach(x=>qs.push({t:'type',dir:'pl-es',prompt:x.pl,answers:x.es,w:{es:x.es[0],pl:x.pl},speak:false}));
+  dr.popraw.forEach(x=>qs.push({t:'read',prompt:'Które zdanie jest poprawne?',ans:x.dobrze,opts:shuffle([x.dobrze,x.zle]),expl:x.wyjasnienie}));
+  dr.ukl.forEach(x=>qs.push({t:'build',s:{es:x.es,pl:x.pl},toks:shuffle(x.es.split(' ').map((w,i)=>({w,i})))}));
+  return shuffle(qs).slice(0,n);
+}
+async function openDrill(){
+  const tok=++drillTok,ov=openOv({onCancel:()=>{drillTok++}});
+  const Z=SZ(),W=WEEKS[curWeekIdx()],have=S.stories&&S.stories[capPD()]&&S.stories[capPD()].dr;
+  if(!have)ov.body.innerHTML=`<div class="card col"><h2>Przygotowuję ćwiczenia…</h2><p class="mut">Gramatyka tygodnia: ${esc(W[1])}. To zajmie kilkanaście sekund.</p></div>`;
+  let dr;try{dr=await ensureDrills()}catch{dr={static:1}}
+  if(tok!==drillTok||$('#ov').hidden)return;
+  const qs=drillQuiz(dr,Z.drill||14);
+  if(!qs.length){closeOv();toast('Brak ćwiczeń do wyświetlenia');return}
+  runQuiz(qs,{kind:'gramatyka',onDone:()=>markStep('drill')});
 }
 
 // ====================== LEKCJA ======================
 function dialogForWeek(wi){const ds=DIALOGS.filter(d=>d.lv<=levelOfWeek(wi+1));return ds[wi%ds.length]}
 function openLesson(){
+  if(SM)ensureStory().catch(()=>{}); // rozdział dnia przygotowuje się w tle, gdy czytasz lekcję
   const wi=curWeekIdx(),W=WEEKS[wi],d=dayInWeek(),F=DAYFOCUS[d];
   const words=VOC.filter(v=>v.w===wi+1),half=Math.ceil(words.length/2);
   const list=F.words==='a'?words.slice(0,half):F.words==='b'?words.slice(half):F.words==='all'?words:[];
@@ -1201,7 +1321,7 @@ R.abcd=(q,ctx)=>{
 };
 R.read=(q,ctx)=>{
   ctx.body.innerHTML=`<div class="mut small">Pytanie do tekstu</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">${esc(q.prompt)}</div></div><div class="opts">${q.opts.map(o=>`<button class="opt" data-q="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="fbx"></div>`;
-  ctx.map.opt=b=>{const good=b.dataset.v===q.ans;$$('.opt',ctx.body).forEach(x=>{x.disabled=true;if(x.dataset.v===q.ans)x.classList.add('good')});if(!good)b.classList.add('wrong');ctx.done(good,good?'':`Poprawna odpowiedź: <b>${esc(q.ans)}</b>`,true)};
+  ctx.map.opt=b=>{const good=b.dataset.v===q.ans;$$('.opt',ctx.body).forEach(x=>{x.disabled=true;if(x.dataset.v===q.ans)x.classList.add('good')});if(!good)b.classList.add('wrong');ctx.done(good,(good?'':`Poprawna odpowiedź: <b>${esc(q.ans)}</b>`)+(q.expl?`<div class="small" style="margin-top:6px">${esc(q.expl)}</div>`:''),true)};
 };
 R.type=(q,ctx)=>{
   ctx.body.innerHTML=`<div class="mut small">${q.dir==='pl-es'?'Przetłumacz na hiszpański':'Przetłumacz na polski'}</div><div class="card fcard"><div class="big">${esc(q.prompt)}</div>${q.speak?spk(q.w.es):''}</div>${inputRow(q.dir==='pl-es')}
@@ -1523,7 +1643,7 @@ function sofiaSystem(chat){
   const mode=chat.mode==='strict'?'TRYB OSTRY: poprawiaj WSZYSTKIE błędy (gramatyka, rodzaj, zgodność, akcenty, interpunkcja ¿ ¡, styl), do 6 pozycji w "bledy", każdą z krótkim wyjaśnieniem reguły.':'TRYB SWOBODNY: poprawiaj tylko najważniejsze błędy (maksymalnie 3), bądź wyrozumiała i ignoruj drobiazgi (wielkie litery, brak ¿).';
   const pd=chat.pd??capPD(),twi=Math.min(NW-1,Math.floor(pd/7)),tW=WEEKS[twi],td=pd%7+1,tWords=VOC.filter(v=>v.w===twi+1).slice(0,14).map(v=>v.es+' = '+v.pl).join('; ');
   const st=(S.stories||{})[pd];
-  const topic=`TEMAT DNIA: „${tW[3]}” (tydzień: „${tW[0]}”, gramatyka: ${tW[1]}). To dzień ${td} z 7. Słownictwo tygodnia, które masz wywoływać w rozmowie (zadawaj pytania tak, żeby uczeń naturalnie musiał ich użyć): ${tWords}.${st?` Dzisiejsza historyjka ucznia nosi tytuł „${st.t}” — możesz do niej nawiązać.`:''} Wybierz KONKRETNĄ sytuację życiową związaną z tym tematem, inną na każdy dzień tygodnia (np. dla tematu „jedzenie i picie”: 1 kawiarnia, 2 supermarket, 3 restauracja, 4 gotowanie w domu, 5 zamawianie na wynos, 6 przepis od babci, 7 rozmowa o diecie; dla innych tematów ułóż analogiczną listę 7 sytuacji i weź sytuację nr ${td}). Wejdź w rolę wynikającą z sytuacji (np. kelnerka, sąsiadka, koleżanka) i prowadź krótką scenkę; po kilku wymianach możesz płynnie przejść do pokrewnej sytuacji w ramach tego samego tematu. Nie wychodź poza temat dnia.`;
+  const topic=`TEMAT DNIA: „${tW[3]}” (tydzień: „${tW[0]}”, gramatyka: ${tW[1]}). To dzień ${td} z 7. Słownictwo tygodnia, które masz wywoływać w rozmowie (zadawaj pytania tak, żeby uczeń naturalnie musiał ich użyć): ${tWords}.${st&&st.t?` Dzisiejszy rozdział książki ucznia nosi tytuł „${st.t}”${st.sum?` (${st.sum})`:''} — możesz do niego nawiązać.`:''} Wybierz KONKRETNĄ sytuację życiową związaną z tym tematem, inną na każdy dzień tygodnia (np. dla tematu „jedzenie i picie”: 1 kawiarnia, 2 supermarket, 3 restauracja, 4 gotowanie w domu, 5 zamawianie na wynos, 6 przepis od babci, 7 rozmowa o diecie; dla innych tematów ułóż analogiczną listę 7 sytuacji i weź sytuację nr ${td}). Wejdź w rolę wynikającą z sytuacji (np. kelnerka, sąsiadka, koleżanka) i prowadź krótką scenkę; po kilku wymianach możesz płynnie przejść do pokrewnej sytuacji w ramach tego samego tematu. Nie wychodź poza temat dnia.`;
   const scene=chat.mode==='topic'?topic:chat.mode==='scene'?`SCENKA: ${(SCENES.find(s=>s.id===chat.scene)||SCENES[0]).d} Wejdź w rolę i prowadź sytuację krok po kroku, jak w prawdziwej rozmowie.`:'Rozmowa swobodna: pytaj o życie codzienne, plany, hobby, jedzenie, podróże, pracę.';
   return `Jesteś Sofią: Hiszpanką z Madrytu, luzacką, ciepłą i cierpliwą nauczycielką rozmowy. Rozmawiasz z Polakiem uczącym się hiszpańskiego. Jego poziom: ${L} (tydzień ${w} z 52 planu). Ostatnio ćwiczone tematy: ${gram}.
 ZASADY:
@@ -1647,13 +1767,17 @@ A.settings=()=>{
     <label class="f">Kierunek fiszek<select id="sDir"><option value="mix" ${S.settings.dir==='mix'?'selected':''}>Mieszany</option><option value="es-pl" ${S.settings.dir==='es-pl'?'selected':''}>Hiszpański → polski</option><option value="pl-es" ${S.settings.dir==='pl-es'?'selected':''}>Polski → hiszpański</option></select></label>
     <label class="f">Tempo mowy<select id="sRate"><option value="0.7" ${S.settings.rate==0.7?'selected':''}>Wolno</option><option value="0.9" ${S.settings.rate==0.9?'selected':''}>Normalnie</option><option value="1.05" ${S.settings.rate==1.05?'selected':''}>Szybko</option></select></label>
     <label class="row"><input type="checkbox" id="sAuto" ${S.settings.auto?'checked':''} style="width:auto"><span class="small">Czytaj hiszpańskie słowo automatycznie</span></label>
-    <button class="btn sm" data-q="voice" ${hasSpeech()?'':'disabled'}>Test głosu (es-ES)</button><div class="tiny mut">${hasSpeech()?(VOICE?'Głos: '+esc(VOICE.name):'Brak głosu hiszpańskiego — użyję domyślnego.'):'Synteza mowy niedostępna w tym widoku.'}</div></div>
+</div>
+  <div class="card col"><h3>Dźwięk</h3><div class="small mut">Jeśli odsłuch milczy: sprawdź głośność, a na iPhonie przełącznik trybu cichego z boku. „Pik” sprawdza sam dźwięk, „Głos” syntezę mowy.</div>
+    <div class="row wrap"><button class="btn sp" data-q="beep">Pik</button><button class="btn sp" data-q="voice" ${hasSpeech()?'':'disabled'}>Głos (es-ES)</button></div>
+    <pre id="ttsRep" class="small mut" style="white-space:pre-wrap;margin:0;font-family:inherit">${esc(ttsReport())}</pre><button class="btn sm ghost" data-q="ttsrep">Odśwież raport</button></div>
   <div class="card col"><h3>Sofia</h3><label class="row"><input type="checkbox" id="sFast" ${S.settings.fast?'checked':''} style="width:auto"><span class="small">Szybsza Sofia (lżejszy model, krótszy czas odpowiedzi)</span></label></div>
   <div class="card col"><h3 class="bad">Strefa zagrożenia</h3><button class="btn" style="color:var(--bad)" data-q="reset">Usuń cały progres</button></div>
   <button class="btn pri full" data-q="save">Zapisz i zamknij</button>`;
   delegate(ov.body,{
     export:exportData,copyjson:async()=>{const t=exportText();try{await navigator.clipboard.writeText(t);toast('Skopiowano JSON')}catch{showExportModal(t)}},
-    voice:()=>speak('Hola, soy tu voz en español. ¿Cómo estás?'),
+    voice:()=>{speak('Hola, soy tu voz en español. ¿Cómo estás?');setTimeout(()=>{const e=$('#ttsRep');if(e)e.textContent=ttsReport()},1800)},
+    beep:()=>beep(),ttsrep:()=>{const e=$('#ttsRep');if(e)e.textContent=ttsReport()},
     fs:b=>{S.settings.fs=+b.dataset.v;applyFs();touch('core');$$('#fsSeg button').forEach(x=>x.classList.toggle('on',x===b))},
     import:async()=>{
       let txt=$('#impTxt').value.trim();const f=$('#impFile').files[0];
