@@ -687,7 +687,7 @@ async function loadAll(){
         break;
       }catch(e){ if(attempt===0)await sleep(1500); else {DB=null;loadNote='Nie udało się połączyć z magazynem Claude. Pracuję na kopii z tej przeglądarki i nie zapisuję w chmurze, żeby niczego nie nadpisać. Odśwież stronę, żeby spróbować ponownie.'} }
     }
-  } else loadNote=loadNote||'Magazyn Claude (db) jest niedostępny w tym widoku — progres zapisuje się tylko w tej przeglądarce. Rób regularny eksport JSON (⚙).';
+  } else if(window.claude) loadNote=loadNote||'Magazyn Claude (db) jest niedostępny w tym widoku — progres zapisuje się tylko w tej przeglądarce. Rób regularny eksport JSON (⚙).';
   if(cloud&&!cloud.empty&&prog(cloud)>=prog(local)){S={...defState(),...cloud};}
   else if(local&&(!cloud||cloud.empty||prog(local)>prog(cloud))){S={...defState(),...local}; if(DB){dirty.add('core');dirty.add('chat');for(let i=0;i*CH<S.cards.length;i++)dirty.add('cards_'+i)}}
   else S=defState();
@@ -1341,7 +1341,7 @@ function turnsFor(chat){
   return t;
 }
 function vSofia(m){
-  if(!SM){m.innerHTML=`<div class="card col"><h2>Sofia</h2><p class="mut">Rozmowa z Sofią korzysta z Claude'a wbudowanego w artifact. W tym widoku jest niedostępna (otwórz artifact w Claude i zezwól na użycie Claude'a). Reszta aplikacji działa normalnie.</p></div>`;return}
+  if(!SM){m.innerHTML=`<div class="card col"><h2>Sofia</h2><p class="mut">${window.claude?'Rozmowa z Sofią korzysta z Claude\'a wbudowanego w artifact. W tym widoku jest niedostępna (otwórz artifact w Claude i zezwól na użycie Claude\'a).':'Sofia korzysta z Claude\'a wbudowanego w aplikację w Claude, więc w zainstalowanej wersji jest niedostępna. Użyj wersji otwieranej w aplikacji Claude.'} Reszta aplikacji działa normalnie.</p></div>`;return}
   const draft=$('#chin')?$('#chin').value:'';
   m.innerHTML=`
   <div class="card col" id="stop">${sofiaTop()}</div>
@@ -1433,7 +1433,7 @@ A.settings=()=>{
   const ov=openOv();ov.bar(0);ov.cnt('');
   const st=saveState,stat={ok:'zapisano w magazynie Claude',pend:'zapisuję…',err:'błąd zapisu w magazynie (ponawiam)',local:'tylko w tej przeglądarce'}[st];
   ov.body.innerHTML=`<h2>Ustawienia</h2>
-  <div class="card col"><h3>Zapis</h3><div class="small">Stan: <b>${stat}</b></div><div class="small mut">Postęp zapisuje się w trwałym magazynie artifactu (db), a kopia lustrzana w przeglądarce. Dodatkowo rób co jakiś czas eksport JSON.</div>
+  <div class="card col"><h3>Zapis</h3><div class="small">Stan: <b>${stat}</b></div><div class="small mut">${window.claude?'Postęp zapisuje się w trwałym magazynie artifactu (db), a kopia lustrzana w przeglądarce. Dodatkowo rób co jakiś czas eksport JSON.':'Postęp zapisuje się tylko na tym urządzeniu, w pamięci przeglądarki. Wyczyszczenie danych strony go skasuje, więc rób regularny eksport JSON.'}</div>
     <div class="row wrap"><button class="btn sp" data-q="export">Pobierz kopię (JSON)</button><button class="btn sp" data-q="copyjson">Kopiuj JSON</button></div>
     <label class="f">Import z kopii — wklej JSON lub wybierz plik<textarea id="impTxt" rows="3" placeholder='{"app":"espanol-diario",…}'></textarea></label>
     <div class="row wrap"><input type="file" id="impFile" accept=".json,application/json" style="flex:1"><button class="btn sp" data-q="import">Wczytaj kopię</button></div></div>
@@ -1472,6 +1472,9 @@ function showExportModal(t){showModal(`<h2>Kopia zapasowa</h2><div class="small 
 async function exportData(){
   const t=exportText();
   if(DLS){try{await DLS.save({filename:`espanol-backup-${todayS()}.json`,data:t});toast('Zapisano plik kopii');return}catch(e){if(e&&e.code==='declined')return}}
+  if(!window.claude){ // wersja instalowana (PWA): zwykłe pobranie pliku
+    try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=`espanol-backup-${todayS()}.json`;document.body.appendChild(a);a.click();a.remove();toast('Pobrano plik kopii');return}catch{}
+  }
   showExportModal(t);
 }
 
@@ -1486,6 +1489,7 @@ addEventListener('error',e=>showErr(e.message));
 addEventListener('unhandledrejection',e=>showErr((e.reason&&e.reason.message)||e.reason));
 A.reload=()=>{TAB='today';render()};
 async function boot(){
+  if(!window.claude){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}} // wersja instalowana: poproś o trwały zapis
   // 1) interfejs od razu, z lokalnej kopii
   try{const l=JSON.parse(localStorage.getItem(LS_KEY)||'null');if(l){S={...defState(),...l};S.settings={...defState().settings,...S.settings};reindex()}}catch{}
   const h0=location.hash.slice(1);TAB=views[h0]?h0:'today';
