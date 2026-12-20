@@ -570,6 +570,90 @@ function conj(inf,tn){
  return [];
 }
 
+// ====================== TEST POZIOMUJĄCY ======================
+function runPlacement(){
+  const ov=openOv({onCancel:()=>{}});ov.bar(0);ov.cnt('');
+  const map={};let lo=0,hi=NW,probe=null,qn=0;const hit=[],miss=[];
+  let gw=1,gl={lv:1,items:[],i:0,ok:0,bad:0};
+  const prog=()=>{ov.bar(Math.min(0.95,qn/20))};
+  const uniq=(arr,key,skip,n)=>{const out=[],seen=new Set([skip]);for(const x of arr){if(!seen.has(x[key])){seen.add(x[key]);out.push(x[key])}if(out.length>=n)break}return out};
+  function intro(){
+    ov.body.innerHTML=`<h2>Test poziomujący</h2><div class="card col"><div>Kilkanaście pytań, ok. 3 minuty. Najpierw słówka, potem gramatyka. Test sam dobiera trudność: jak coś umiesz, pytania robią się trudniejsze.</div><div class="mut small">Nie zgaduj. „Nie znam” to dobra odpowiedź, dzięki niej plan zacznie się w dobrym miejscu.</div></div><button class="btn pri full" data-q="go">Zaczynamy</button><button class="btn ghost full" data-q="cancel">Zacznę od zera, bez testu</button>`;
+    map.go=()=>vocabProbe();map.cancel=()=>{S.placedPrompted=1;touch('core');closeOv();render()};
+  }
+  function vocabProbe(){
+    if(hi-lo<=2)return gramLevel();
+    const m=Math.ceil((lo+hi)/2),ws=shuffle(VOC.filter(v=>v.w===m)).slice(0,3);
+    if(ws.length<2){lo=m;return vocabProbe()}
+    probe={m,ws,i:0,ok:0,bad:0};askWord();
+  }
+  function askWord(){
+    prog();const v=probe.ws[probe.i];
+    const near=shuffle(VOC.filter(x=>Math.abs(x.w-v.w)<=8&&x.es!==v.es));
+    const opts=shuffle([v.pl,...uniq(near,'pl',v.pl,3)]);
+    ov.body.innerHTML=`<div class="mut small">Co to znaczy po polsku?</div><div class="card fcard"><div class="big">${esc(v.es)}</div>${spk(v.es)}</div><div class="opts">${opts.map(o=>`<button class="opt" data-q="wa" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><button class="btn ghost full" data-q="widk">Nie znam tego słowa</button>`;
+    map.wa=b=>ansWord(b.dataset.v===v.pl);map.widk=()=>ansWord(false);
+  }
+  function ansWord(ok){
+    const v=probe.ws[probe.i];qn++;if(ok){probe.ok++;hit.push(v)}else{probe.bad++;miss.push(v)}
+    const last=probe.i+1>=probe.ws.length;
+    if(probe.ok>=2){lo=probe.m;return vocabProbe()}
+    if(probe.bad>=2||last){hi=probe.m-1;return vocabProbe()}
+    probe.i++;askWord();
+  }
+  function gramLevel(){
+    if(gl.lv>3)return result();
+    gl.items=shuffle(SENT.filter(s=>s.lv===gl.lv)).slice(0,3);gl.i=0;gl.ok=0;gl.bad=0;
+    if(gl.items.length<2){gl.lv++;return gramLevel()}
+    askGram();
+  }
+  function askGram(){
+    prog();const s=gl.items[gl.i];
+    const others=uniq(shuffle(SENT.filter(x=>x!==s&&x.ans.toLowerCase()!==s.ans.toLowerCase())).map(x=>({a:x.ans})),'a',s.ans,3);
+    const opts=shuffle([s.ans,...others]);
+    ov.body.innerHTML=`<div class="mut small">Uzupełnij lukę</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">${esc(s.before)}<span class="acc">_____</span>${esc(s.after)}</div><div class="mut">${esc(s.pl)}</div></div><div class="opts">${opts.map(o=>`<button class="opt" data-q="ga" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><button class="btn ghost full" data-q="gidk">Nie wiem</button>`;
+    map.ga=b=>ansGram(b.dataset.v.toLowerCase()===s.ans.toLowerCase());map.gidk=()=>ansGram(false);
+  }
+  function ansGram(ok){
+    qn++;if(ok)gl.ok++;else gl.bad++;
+    if(gl.ok>=2){gw=[13,29,45][gl.lv-1];gl.lv++;return gramLevel()}
+    if(gl.bad>=2||gl.i+1>=gl.items.length)return result();
+    gl.i++;askGram();
+  }
+  function gramName(){return gw>=45?'B1 opanowane':gw>=29?'A2 opanowane':gw>=13?'A1 opanowane':'początek A1'}
+  function result(){
+    ov.bar(1);
+    const raw=Math.min(lo+1,gw),start=Math.min(49,Math.floor((Math.max(1,raw)-1)/4)*4+1),un=Math.floor((start-1)/4);
+    ov.body.innerHTML=`<h2>Wynik testu</h2>
+    <div class="card col"><div class="row"><span class="chip acc">${LVN[levelOfWeek(start)]}</span><b>Polecany start: tydzień ${start}</b></div>
+      <div class="small mut">Słownictwo: ok. tydzień ${lo} z ${NW} · Gramatyka: ${gramName()}</div>
+      <div>Dział: <b>${esc(UNITS[un].name)}</b>. ${start>1?'Wcześniejsze tygodnie pominiemy, a do fiszek nie trafią słówka, które znasz.':'Zaczynamy od początku, ale słówka, które już znasz, nie wrócą do fiszek.'}</div></div>
+    <label class="f">Zacznij od działu<select id="plU">${UNITS.map((u,i)=>`<option value="${i}" ${i===un?'selected':''}>${i+1}. ${esc(u.name)} (tyg. ${i*4+1}–${i*4+4}, ${LVN[u.lv]})</option>`).join('')}</select></label>
+    <label class="row"><input type="checkbox" id="plK" ${lo>=1?'checked':''} style="width:auto"><span class="small">Nie dodawaj do fiszek słówek z tygodni 1–${lo}, które znam</span></label>
+    <button class="btn pri full" data-q="apply">Ustaw plan i zaczynamy</button>
+    <button class="btn ghost full" data-q="zero">Wolę zacząć od początku</button>`;
+    map.apply=()=>applyIt(+$('#plU').value*4+1,$('#plK').checked);
+    map.zero=()=>applyIt(1,$('#plK').checked);
+  }
+  async function applyIt(sw,markAll){
+    if(S.planDay>0&&!(await confirmBox(`Przestawić plan na tydzień ${sw}? Teraz jesteś w tygodniu ${curWeek()}. Fiszki i statystyki zostają.`,'Przestaw')))return;
+    S.planDay=(sw-1)*7;S.pp={};S.ppd={};GOAL=null;S.known=S.known||{};
+    const missK=new Set(miss.map(v=>fold(norm(v.es))));
+    if(markAll)VOC.forEach(v=>{if(v.w<=lo&&!missK.has(fold(norm(v.es))))S.known[fold(norm(v.es))]=1});
+    hit.forEach(v=>{S.known[fold(norm(v.es))]=1});
+    miss.filter(v=>v.w<sw).slice(0,30).forEach(v=>errWord(v)); // słówka z testu, których nie znasz, a leżą przed startem
+    S.placed={at:todayS(),week:sw,v:lo,g:gw};S.placedPrompted=1;touch('core');
+    closeOv();render();toast(`Plan ustawiony: tydzień ${sw}`);
+  }
+  delegate(ov.body,map);
+  intro();
+}
+function maybeWelcome(){
+  if(S.placed||S.placedPrompted||S.planDay>0||Object.values(S.days||{}).some(d=>d.n>0)||!$('#ov').hidden)return;
+  S.placedPrompted=1;touch('core');
+  showModal(`<h2>Zanim zaczniemy</h2><p>Zrób krótki test poziomujący (ok. 3 minuty), żebyś nie uczył się słówek i zasad, które już znasz. Odpowiadaj szczerze, „Nie znam” to dobra odpowiedź.</p><div class="row"><button class="btn ghost sp" data-m="skip">Zacznę od zera</button><button class="btn pri sp" data-m="go">Zrób test</button></div>`,b=>{closeModal();if(b.dataset.m==='go')runPlacement()});
+}
+
 // ====================== ROZMÓWKI ======================
 // lines: [rola 0/1, es, pl]
 const DIALOGS=[
@@ -796,7 +880,7 @@ function textMissing(t){ // słowa tekstu bez znaczenia w słowniku (do testów)
 }
 
 // ====================== STAN + ZAPIS ======================
-function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15},days:{},pp:{},ppd:{},dlg:{},rd:{},xd:{},stories:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
+function defState(){return {v:1,start:todayS(),planDay:0,settings:{mode:15,dir:'mix',fast:false,rate:0.9,auto:false,pool:'plan',fs:1.15,fcMode:'write'},known:{},placed:null,placedPrompted:0,days:{},pp:{},ppd:{},dlg:{},rd:{},xd:{},stories:{},qlog:[],qs:{},cards:[],chats:[],created:Date.now()}}
 let S=defState(); const keyIdx={};
 let DB=null,UID=null,SM=null,DLS=null,saveState='load',localOnly=true,loadNote='',errNote='',cloudPending=true;
 const dirty=new Set(); const CH=250; let tmSave=null,flushing=false,failTimer=null,knownChunks=0;
@@ -908,7 +992,7 @@ function addCardOnce(o){
   if(ex){ if(ex.x){ex.x=0;ex.due=todayN();ex.iv=0;ex.rp=0;touchCard(ex);return {c:ex,isNew:true}} return {c:ex,isNew:false} }
   return {c:newCard(o),isNew:true};
 }
-function addVocabCard(v){return addCardOnce({key:'v:'+fold(norm(v.es)),es:v.es,pl:v.pl,tg:[LVN[levelOfWeek(v.w)],'t'+v.w],src:'p'})}
+function addVocabCard(v){if(S.known&&S.known[fold(norm(v.es))]&&!keyIdx['v:'+fold(norm(v.es))])return {c:null,isNew:false};return addCardOnce({key:'v:'+fold(norm(v.es)),es:v.es,pl:v.pl,tg:[LVN[levelOfWeek(v.w)],'t'+v.w],src:'p'})}
 function errCard(o){ // błędna odpowiedź → fiszka do powtórki
   const r=addCardOnce(o); const c=r.c;
   if(!r.isNew){c.due=todayN();c.rp=0;c.iv=0;c.lp=(c.lp||0)+1;c.ef=Math.max(1.3,c.ef-0.15);touchCard(c)}
@@ -1012,18 +1096,19 @@ function genQ(type,focus){
     return type==='pl-es'?{t:'type',dir:'pl-es',prompt:v.pl,answers:[v.es],w:v,speak:false}:{t:'type',dir:'es-pl',prompt:v.es,answers:[v.pl],w:v,speak:true}}
   if(type==='gap'){const s=pickSentence();const L=curLevel();
     const others=shuffle(SENT.filter(x=>x!==s&&x.ans.toLowerCase()!==s.ans.toLowerCase())).slice(0,3).map(x=>x.ans);
-    return {t:'gap',s,choice:L===1||Math.random()<0.4,opts:shuffle([s.ans,...others])}}
+    return {t:'gap',s,choice:curWeek()<=3&&Math.random()<0.7,opts:shuffle([s.ans,...others])}}
   if(type==='build'){const s=pickSentence();const toks=s.es.split(' ');if(toks.length<3)return genQ('build');return {t:'build',s,toks:shuffle(toks.map((w,i)=>({w,i})))}}
   if(type==='listen'){ if(curWeek()>=17&&Math.random()<0.5){const s=pickSentence();return {t:'listen',say:s.es,answers:[s.es],pl:s.pl,key:'s:'+fold(norm(s.es))}}
     const v=pickWords(1,focus)[0];if(!v)return null;return {t:'listen',say:v.es,answers:[v.es],pl:v.pl,w:v}}
   if(type==='conj'){const vs=availVerbs(),ts=availTenses();if(!vs.length)return null;
     const tn=pick(ts);const v=pick(vs.filter(x=>tn.k==='p'||x[2]>=0));const idx=rnd(6);const forms=conj(v[0],tn.k);
     return {t:'conj',inf:v[0],pl:v[1],tn,idx,ans:forms[idx]}}
+  if(type==='say'){const s=pickSentence();return s?{t:'say',s}:null}
   if(type==='pairs'){const ws=pickWords(5,focus);if(ws.length<4)return null;return {t:'pairs',pairs:ws}}
   return null;
 }
 function availTypes(){
-  const t=['abcd','pl-es','es-pl','gap','build','pairs'];
+  const t=['pl-es','es-pl','gap','gap','build','abcd','pairs','say']; // więcej pisania i mówienia niż klikania
   if(hasSpeech())t.push('listen');
   if(curWeek()>=2&&availVerbs().length)t.push('conj');
   return t;
@@ -1034,7 +1119,8 @@ function buildQuiz(n,types,focus){
   return out;
 }
 buildDict();
-const QNAME={abcd:'ABCD','pl-es':'Tłumaczenie PL→ES','es-pl':'Tłumaczenie ES→PL',gap:'Luki w zdaniu',pairs:'Dopasuj pary',build:'Ułóż zdanie',conj:'Odmiana czasowników',listen:'Słuchanie'};
+const QNAME={abcd:'ABCD','pl-es':'Tłumaczenie PL→ES','es-pl':'Tłumaczenie ES→PL',gap:'Luki w zdaniu',pairs:'Dopasuj pary',build:'Ułóż zdanie',conj:'Odmiana czasowników',listen:'Słuchanie',say:'Mów na głos',write:'Własny tekst'};
+const writeQ=()=>({t:'write',theme:WEEKS[curWeekIdx()][3],words:pickWords(3,true)});
 
 // ====================== UI: wspólne ======================
 let TAB='today',GOAL=null,OVCANCEL=null,toastT=null;
@@ -1102,7 +1188,7 @@ function vToday(m){
   const nextKey=STEPS.find(k=>!done(k)),allDone=!nextKey;
   const dlChip=dl===0?['Na bieżąco','ok']:dl>0?[`Do przodu +${dl} dn.`,'ok']:[`Do tyłu ${dl} dn.`,'bad'];
   const nFc=Math.min(due,Z.cards);
-  const det={fc:(due||circ)?`${nFc} kart do powtórki${circ?` + ${circ} z koła powtórek`:''} · ok. 5 min`:'Brak kart do powtórki',lesson:`${F.t} · ok. 5 min`,read:`Rozdział ${pd+1} powieści · ok. 6 min`,practice:`${Z.drill+4} ćwiczeń: gramatyka i dyktando · ok. 6 min`,talk:`${Z.sofia} wymiany, temat: ${W[3].toLowerCase()} · ok. 4 min${GOAL&&!done('talk')?` (${GOAL.got}/${GOAL.need})`:''}`};
+  const det={fc:(due||circ)?`${nFc} kart do powtórki${circ?` + ${circ} z koła powtórek`:''} · ok. 5 min`:'Brak kart do powtórki',lesson:`${F.t} · ok. 5 min`,read:`Rozdział ${pd+1} powieści · ok. 6 min`,practice:`${Z.drill+8} ćwiczeń: pisanie, mówienie, gramatyka · ok. 8 min`,talk:`${Z.sofia} wymiany, temat: ${W[3].toLowerCase()} · ok. 4 min${GOAL&&!done('talk')?` (${GOAL.got}/${GOAL.need})`:''}`};
   const ttl={fc:'Powtórka fiszek',lesson:'Nowy materiał',read:'Czytanie: rozdział dnia',practice:'Ćwiczenia aktywne',talk:'Rozmowa z Sofią'};
   const carried=!!(S.ppd&&S.ppd[pd]&&S.ppd[pd]<todayS()&&nextKey&&Object.keys(ps).length);
   const left=GOALMIN*60-sessionSec(),goalPct=Math.min(100,Math.round(sessionSec()/(GOALMIN*60)*100));
@@ -1121,6 +1207,7 @@ function vToday(m){
   </div>
   ${carried?`<div class="fb">Kontynuujesz dzień planu z ${fmtDate(S.ppd[pd])}. Niedokończone kroki przeszły na dziś.</div>`:''}
   ${day.n>0&&left>GOALMIN*60*0.1?`<div class="card col"><b class="ok">Dzień planu zaliczony ✓</b><div class="small mut">Do celu ${GOALMIN} min brakuje ok. ${Math.ceil(left/60)} min. Możesz zrobić kolejny dzień planu (poniżej) albo dobrać dodatkowe ćwiczenia.</div><button class="btn full" data-a="fill">Dodatkowe ćwiczenia</button></div>`:''}
+  ${!S.placed&&S.planDay===0?`<div class="card col"><b>Test poziomujący</b><div class="small mut">Ok. 3 minuty. Dzięki niemu pominiemy to, co już umiesz.</div><button class="btn pri full" data-a="place">Zrób test</button></div>`:''}
   <div class="col">${STEPS.map((k,i)=>`<div class="step ${done(k)?'done':k===nextKey?'next':''}"><div class="n">${done(k)?'✓':i+1}</div><div class="sp"><b>${ttl[k]}</b><div class="small mut">${esc(det[k])}</div></div><div class="col" style="gap:4px;align-items:flex-end"><button class="btn sm ${k===nextKey?'pri':''}" data-a="step" data-s="${k}">${done(k)?(ps[k]===2?'Pominięty':'Jeszcze raz'):'Start'}</button>${done(k)?'':`<button class="skip" data-a="skip" data-s="${k}">Pomiń</button>`}</div></div>`).join('')}</div>
   <div class="row"><span class="sp"></span><button class="btn sm ghost" data-a="manual">Zrobiłem to poza apką — zalicz dzień planu</button></div>`;
 }
@@ -1130,6 +1217,7 @@ A.status=b=>toast('Zapis: '+b.dataset.t);
 A.spk=b=>speak(b.dataset.t);
 A.ovclose=()=>{const f=OVCANCEL;closeOv();f&&f()};
 A.step=b=>startStep(b.dataset.s);
+A.place=()=>runPlacement();
 A.skip=b=>{markStep(b.dataset.s,true);render()};
 A.fill=()=>{
   const rem=Math.max(120,GOALMIN*60-sessionSec());
@@ -1317,7 +1405,7 @@ function ensureDrills(){
 function drillQuiz(dr,n){
   if(!dr||dr.static)return buildQuiz(n,['gap','build','pl-es','abcd','gap','build']);
   const qs=[];
-  dr.luki.forEach(x=>{const m=x.es.indexOf('___');qs.push({t:'gap',choice:x.opts.length>=2,opts:shuffle([x.ans,...x.opts]),s:{es:x.es.replace('___',x.ans),before:x.es.slice(0,m),ans:x.ans,after:x.es.slice(m+3),pl:x.pl||'zdanie z ćwiczeń'}})});
+  dr.luki.forEach(x=>{const m=x.es.indexOf('___');qs.push({t:'gap',choice:x.opts.length>=2&&curWeek()<=3,opts:shuffle([x.ans,...x.opts]),s:{es:x.es.replace('___',x.ans),before:x.es.slice(0,m),ans:x.ans,after:x.es.slice(m+3),pl:x.pl||'zdanie z ćwiczeń'}})});
   dr.tlumacz.forEach(x=>qs.push({t:'type',dir:'pl-es',prompt:x.pl,answers:x.es,w:{es:x.es[0],pl:x.pl},speak:false}));
   dr.popraw.forEach(x=>qs.push({t:'read',prompt:'Które zdanie jest poprawne?',ans:x.dobrze,opts:shuffle([x.dobrze,x.zle]),expl:x.wyjasnienie}));
   dr.ukl.forEach(x=>qs.push({t:'build',s:{es:x.es,pl:x.pl},toks:shuffle(x.es.split(' ').map((w,i)=>({w,i})))}));
@@ -1332,7 +1420,8 @@ async function openPractice(){
   let qs=drillQuiz(dr,SZ().drill);
   const st=S.stories&&S.stories[capPD()];
   if(st&&st.z)qs=qs.concat(storyQuiz(st,{listen:2,gap:2,build:0,read:0})); // dyktando i luki z dzisiejszego rozdziału
-  qs=shuffle(qs);
+  for(let i=0;i<3;i++)qs.push(genQ('say'));
+  qs=shuffle(qs.filter(Boolean));qs.push(writeQ()); // na końcu własny tekst
   if(!qs.length){closeOv();toast('Brak ćwiczeń do wyświetlenia');return}
   runQuiz(qs,{kind:'ćwiczenia',onDone:()=>markStep('practice')});
 }
@@ -1374,20 +1463,48 @@ function openLesson(){
 function runReview(list,opt={}){
   const ov=openOv();let q=[...list],total=list.length,done=0,stat=[0,0,0,0];
   const names=['Nie umiem','Trudne','Dobrze','Łatwo'];
+  const wr=(S.settings.fcMode||'write')==='write';
+  const knownBtn='<button class="btn ghost sm full" data-q="known">Już to umiem — usuń z nauki</button>';
   function show(){
     if(!q.length)return fin();
     const c=q[0],dir=c.fd||(S.settings.dir==='mix'?pick(['es-pl','pl-es']):S.settings.dir);
     const front=dir==='es-pl'?c.es:c.pl,back=dir==='es-pl'?c.pl:c.es;
     ov.bar(done/total);ov.cnt(`${done}/${total}`);
-    ov.body.innerHTML=`<div class="card fcard"><div class="tiny mut">${dir==='es-pl'?'Hiszpański → polski':'Polski → hiszpański'}</div><div class="big">${esc(front)}</div>${dir==='es-pl'?spk(c.es):''}
-      <div id="back" hidden class="col" style="align-items:center"><div class="big" style="color:var(--acc)">${esc(back)}</div>${dir==='pl-es'?spk(c.es):''}${c.ex?`<div class="mut">${esc(c.ex)}</div>`:''}</div></div>
-      <button class="btn pri full" data-q="show" id="showb">Pokaż odpowiedź</button>
-      <div id="grades" class="grades" hidden>${[0,1,2,3].map(g=>`<button class="btn" data-q="g" data-g="${g}"><span>${names[g]}</span><small class="mut">${fmtIv(srsCalc(c,g).iv)}</small></button>`).join('')}</div>`;
+    const map={};
+    const next=g=>{srsApply(c,g);stat[g]++;q.shift();if(g===0)q.splice(Math.min(3,q.length),0,c);else done++;show()};
+    map.g=b=>next(+b.dataset.g);
+    map.known=()=>{S.known=S.known||{};S.known[fold(norm(c.es))]=1;c.x=1;touchCard(c);touch('core');q.shift();done++;toast('Usunięto z nauki: '+c.es);show()};
+    if(!wr){
+      ov.body.innerHTML=`<div class="card fcard"><div class="tiny mut">${dir==='es-pl'?'Hiszpański → polski':'Polski → hiszpański'}</div><div class="big">${esc(front)}</div>${dir==='es-pl'?spk(c.es):''}
+        <div id="back" hidden class="col" style="align-items:center"><div class="big" style="color:var(--acc)">${esc(back)}</div>${dir==='pl-es'?spk(c.es):''}${c.ex?`<div class="mut">${esc(c.ex)}</div>`:''}</div></div>
+        <button class="btn pri full" data-q="show" id="showb">Pokaż odpowiedź</button>
+        <div id="grades" class="grades" hidden>${[0,1,2,3].map(g=>`<button class="btn" data-q="g" data-g="${g}"><span>${names[g]}</span><small class="mut">${fmtIv(srsCalc(c,g).iv)}</small></button>`).join('')}</div><div id="kn" hidden>${knownBtn}</div>`;
+      if(dir==='es-pl'&&S.settings.auto)speak(c.es);
+      map.show=()=>{$('#back').hidden=false;$('#grades').hidden=false;$('#kn').hidden=false;$('#showb').hidden=true;if(dir==='pl-es'&&S.settings.auto)speak(c.es)};
+      delegate(ov.body,map);return;
+    }
+    // tryb pisania: wpisujesz odpowiedź zamiast mówić ją w głowie
+    ov.body.innerHTML=`<div class="card fcard"><div class="tiny mut">${dir==='es-pl'?'Wpisz po polsku':'Wpisz po hiszpańsku'}</div><div class="big">${esc(front)}</div>${dir==='es-pl'?spk(c.es):''}${c.ex&&dir==='es-pl'?`<div class="mut small">${esc(c.ex)}</div>`:''}</div>
+      <div id="inp">${inputRow(dir==='pl-es')}<div class="row"><button class="btn ghost sm" data-q="hint">Podpowiedź</button><button class="btn ghost sm" data-q="idk">Nie wiem</button><span class="sp"></span><button class="btn pri" data-q="check">Sprawdź</button></div></div>
+      <div id="fbx" class="col"></div>`;
     if(dir==='es-pl'&&S.settings.auto)speak(c.es);
-    delegate(ov.body,{
-      show:()=>{$('#back').hidden=false;$('#grades').hidden=false;$('#showb').hidden=true;if(dir==='pl-es'&&S.settings.auto)speak(c.es)},
-      g:b=>{const g=+b.dataset.g;srsApply(c,g);stat[g]++;q.shift();if(g===0)q.splice(Math.min(3,q.length),0,c);else done++;show()}
-    });
+    function reveal(r){
+      const inp=$('#qin');if(inp)inp.disabled=true;$('#inp').hidden=true;
+      const sp=dir==='pl-es'?spk(c.es):'';
+      const gb=(gs,pri)=>`<div class="row">${gs.map(g=>`<button class="btn ${g===pri?'pri':''} sp" data-q="g" data-g="${g}"><span>${names[g]}</span><small class="mut"> ${fmtIv(srsCalc(c,g).iv)}</small></button>`).join('')}</div>`;
+      if(r&&r.ok){
+        $('#fbx').innerHTML=`<div class="fb good"><b>Dobrze!</b> ${r.note||''}<b>${esc(back)}</b></div>${sp}${gb([1,2,3],r.note?1:2)}${knownBtn}`;
+      }else{
+        map.ovr=()=>{$('#fbx').innerHTML=`<div class="fb good"><b>Uznane.</b> <b>${esc(back)}</b></div>${gb([1,2,3],2)}${knownBtn}`};
+        $('#fbx').innerHTML=`<div class="fb wrong"><b>${r?'Niepoprawnie.':'Nie szkodzi.'}</b> Poprawnie: <b>${esc(back)}</b>${c.ex?`<div class="mut small">${esc(c.ex)}</div>`:''}</div>${sp}<button class="btn pri full" data-q="g" data-g="0">Dalej — wróci za chwilę</button>${r?'<button class="btn ghost sm full" data-q="ovr">Moja odpowiedź też jest dobra (synonim)</button>':''}${knownBtn}`;
+      }
+      if(dir==='pl-es'&&S.settings.auto)speak(c.es);
+    }
+    const check=()=>{const v=$('#qin').value;if(!v.trim())return;reveal(judge(v,[back]))};
+    map.check=check;map.idk=()=>reveal(null);
+    map.hint=()=>{const e=$('#fbx');e.innerHTML=`<div class="mut">Podpowiedź: <b style="letter-spacing:.1em">${esc(hintOf(back))}</b></div>`};
+    delegate(ov.body,map);
+    bindInput({map},check);
   }
   function fin(){
     ov.bar(1);ov.cnt('');
@@ -1442,6 +1559,34 @@ R.gap=(q,ctx)=>{
   const check=()=>{const v=$('#qin').value;if(!v.trim())return;const r=judge(v,[s.ans]);$('#qin').disabled=true;ctx.done(r.ok,(r.ok&&r.note?r.note+'<b>'+esc(s.ans)+'</b><br>':'')+fb(r.ok))};
   ctx.map.check=check;ctx.map.idk=()=>{const i=$('#qin');if(i)i.disabled=true;ctx.done(false,fb(false))};
   if(!q.choice)bindInput(ctx,check);
+};
+R.say=(q,ctx)=>{
+  ctx.body.innerHTML=`<div class="mut small">Powiedz na głos po hiszpańsku</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">${esc(q.s.pl)}</div><div class="mut small">Powiedz całe zdanie na głos, a potem sprawdź wzór.</div></div><div id="sayb"><button class="btn pri full" data-q="reveal">Powiedziałem/am — pokaż wzór</button></div><div id="fbx"></div>`;
+  ctx.map.reveal=()=>{$('#sayb').innerHTML=`<div class="card col" style="align-items:center;text-align:center"><div style="color:var(--acc);font-weight:600;font-size:calc(20px*var(--fs))">${wordify(q.s.es)}</div>${spk(q.s.es)}</div><div class="mut small">Jak Ci poszło?</div><div class="row"><button class="btn sp" data-q="sbad">Do poprawy</button><button class="btn pri sp" data-q="sok">Poprawnie</button></div>`;speak(q.s.es)};
+  ctx.map.sok=()=>ctx.done(true,'');
+  ctx.map.sbad=()=>ctx.done(false,`Wzór: <b>${esc(q.s.es)}</b>`);
+};
+R.write=(q,ctx)=>{
+  ctx.body.innerHTML=`<div class="mut small">Napisz własny tekst</div><div class="card fcard"><div class="big" style="font-size:calc(22px*var(--fs))">Napisz 2–3 zdania po hiszpańsku. Temat: ${esc(q.theme.toLowerCase())}</div><div class="mut">Spróbuj użyć: ${q.words.map(w=>`<b>${esc(w.es)}</b> (${esc(w.pl)})`).join(', ')}</div></div>
+  <textarea id="qin" rows="4" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Pisz tutaj…"></textarea>
+  <div class="chars">${CHARS.map(c=>`<button data-q="ch" data-c="${c}" type="button">${c}</button>`).join('')}</div>
+  <div class="row"><button class="btn ghost sm" data-q="wskip">Pomiń</button><span class="sp"></span><button class="btn pri" data-q="wcheck">${SM?'Sprawdź z Sofią':'Gotowe'}</button></div><div id="fbx"></div>`;
+  const inp=$('#qin');
+  ctx.map.ch=b=>{const s=inp.selectionStart??inp.value.length;inp.value=inp.value.slice(0,s)+b.dataset.c+inp.value.slice(inp.selectionEnd??s);inp.focus();const p=s+1;try{inp.setSelectionRange(p,p)}catch{}};
+  ctx.map.wskip=()=>ctx.done(true,'Pominięte.',true);
+  let busy=false;
+  ctx.map.wcheck=async b=>{
+    const text=inp.value.trim();if(busy)return;
+    if(text.length<8){toast('Napisz choć jedno zdanie');return}
+    if(!SM){ctx.done(true,'Zapisane. Przeczytaj swój tekst na głos i porównaj z wzorami z ćwiczeń.',true);return}
+    busy=true;inp.disabled=true;b.disabled=true;b.textContent='Sofia sprawdza…';
+    try{
+      const lv=LVN[curLevel()];
+      const r=await withTimeout(SM.json(`Jesteś życzliwą nauczycielką hiszpańskiego. Uczeń (Polak, poziom ${lv}) miał napisać po hiszpańsku 2–3 zdania na temat „${q.theme}” (sugerowane słowa: ${q.words.map(w=>w.es).join(', ')}). Napisał:\n"""${text}"""\nOceń tekst. Zwróć WYŁĄCZNIE JSON: {"ocena":1,"poprawione":"tekst ucznia poprawiony po hiszpańsku, minimalne zmiany","uwagi":"1-3 krótkie uwagi po polsku: co było źle i dlaczego, na poziomie ${lv}"}. ocena: 3 = bez błędów lub drobne, 2 = kilka błędów ale zrozumiałe, 1 = dużo błędów lub nie na temat.`,{modelTier:'default',cache:false}),45000);
+      const oc=+(r&&r.ocena)||2,fix=String(r&&r.poprawione||''),nt=String(r&&r.uwagi||'');
+      ctx.done(oc>=2,`<div>${'★'.repeat(oc)}${'☆'.repeat(3-oc)}</div>${fix?`<div style="margin-top:6px">Wersja poprawiona: <b>${wordify(fix)}</b></div>${spk(fix)}`:''}${nt?`<div class="small" style="margin-top:6px">${esc(nt)}</div>`:''}`,true);
+    }catch(e){ctx.done(true,'Nie udało się połączyć z Sofią. Tekst zaliczony — spróbuj go jeszcze raz przeczytać na głos.',true)}
+  };
 };
 R.conj=(q,ctx)=>{
   ctx.body.innerHTML=`<div class="mut small">Wpisz formę czasownika</div><div class="card fcard"><div class="chip acc">${esc(q.tn.n)}</div><div class="big"><span class="acc">${esc(PRON[q.idx])}</span> + ${esc(q.inf)}</div><div class="mut">${esc(q.pl)}</div></div>${inputRow(true)}
@@ -1503,7 +1648,7 @@ function runQuiz(qs,opt={}){
   function onWrong(q){
     if(q.t==='abcd'||q.t==='type')return errWord(q.w);
     if(q.t==='listen')return q.w?errWord(q.w):errSentence({es:q.say,pl:q.pl});
-    if(q.t==='gap'||q.t==='build')return errSentence(q.s);
+    if(q.t==='gap'||q.t==='build'||q.t==='say')return errSentence(q.s);
     if(q.t==='conj')return errCard({key:`c:${q.inf}:${q.tn.k}:${q.idx}`,es:q.ans,pl:`${PRON[q.idx]} + ${q.inf} (${q.tn.n})`,tg:['odmiana'],src:'e',fd:'pl-es'});
   }
   function fin(){
@@ -1512,7 +1657,7 @@ function runQuiz(qs,opt={}){
     const pct=Math.round(ok/qs.length*100);
     ov.body.onclick=null;
     ov.body.innerHTML=`<div class="card col" style="align-items:center;text-align:center"><h2>Wynik: ${ok}/${qs.length} (${pct}%)</h2><p class="${pct>=70?'ok':'bad'}">${pct>=85?'Świetnie!':pct>=70?'Dobrze, tak trzymaj.':'Dobra robota, że ćwiczysz błędy — wrócą w fiszkach.'}</p>${added?`<p class="small mut">Nowe fiszki z błędów: ${added}</p>`:''}</div>
-      ${wrongList.length?`<div class="card col"><h3>Do poprawy</h3>${wrongList.slice(0,12).map(q=>`<div class="small">${esc(q.t==='abcd'||q.t==='type'||q.t==='read'?q.prompt+' → '+(q.ans||q.answers[0]):q.t==='gap'||q.t==='build'?q.s.es:q.t==='conj'?q.inf+' · '+q.tn.n+' → '+q.ans:q.t==='listen'?q.say:'pary słówek')}</div>`).join('')}</div>`:''}
+      ${wrongList.length?`<div class="card col"><h3>Do poprawy</h3>${wrongList.slice(0,12).map(q=>`<div class="small">${esc(q.t==='abcd'||q.t==='type'||q.t==='read'?q.prompt+' → '+(q.ans||q.answers[0]):q.t==='gap'||q.t==='build'||q.t==='say'?q.s.es:q.t==='conj'?q.inf+' · '+q.tn.n+' → '+q.ans:q.t==='listen'?q.say:q.t==='write'?'własny tekst':'pary słówek')}</div>`).join('')}</div>`:''}
       <button class="btn pri full" data-q="end">Zakończ</button>`;
     delegate(ov.body,{end:()=>{closeOv();opt.onDone&&opt.onDone({ok,n:qs.length});render()}});
   }
@@ -1877,9 +2022,11 @@ A.settings=()=>{
     <label class="f">Import z kopii — wklej JSON lub wybierz plik<textarea id="impTxt" rows="3" placeholder='{"app":"espanol-diario",…}'></textarea></label>
     <div class="row wrap"><input type="file" id="impFile" accept=".json,application/json" style="flex:1"><button class="btn sp" data-q="import">Wczytaj kopię</button></div></div>
   <div class="card col"><h3>Plan</h3><label class="f">Data startu planu<input type="date" id="sStart" value="${S.start}"></label><div class="small mut">Zmiana daty zmienia tylko to, czy jesteś „do przodu” czy „do tyłu”. Pozycja w planie zostaje.</div></div>
+  <div class="card col"><h3>Test poziomujący</h3><div class="small mut">${S.placed?`Ostatni test: ${fmtDate(S.placed.at)}, start od tygodnia ${S.placed.week}.`:'Jeszcze nie robiłeś testu.'} Krótki test (ok. 3 min) ustawia plan tam, gdzie faktycznie jesteś.</div><button class="btn" data-q="place">${S.placed?'Zrób test jeszcze raz':'Zrób test'}</button></div>
   <div class="card col"><h3>Rozmiar liter</h3><div class="seg" id="fsSeg">${[[1,'Mniejsze'],[1.15,'Średnie'],[1.3,'Duże'],[1.45,'Największe']].map(([v,t])=>`<button data-q="fs" data-v="${v}" class="${Math.abs((S.settings.fs||1.15)-v)<0.01?'on':''}">${t}</button>`).join('')}</div></div>
   <div class="card col"><h3>Fiszki i wymowa</h3>
     <label class="f">Kierunek fiszek<select id="sDir"><option value="mix" ${S.settings.dir==='mix'?'selected':''}>Mieszany</option><option value="es-pl" ${S.settings.dir==='es-pl'?'selected':''}>Hiszpański → polski</option><option value="pl-es" ${S.settings.dir==='pl-es'?'selected':''}>Polski → hiszpański</option></select></label>
+    <label class="f">Tryb fiszek<select id="sMode"><option value="write" ${(S.settings.fcMode||'write')==='write'?'selected':''}>Pisanie odpowiedzi (zalecane)</option><option value="flip" ${S.settings.fcMode==='flip'?'selected':''}>Klasyczne: odsłaniasz i oceniasz sam</option></select></label>
     <label class="f">Tempo mowy<select id="sRate"><option value="0.7" ${S.settings.rate==0.7?'selected':''}>Wolno</option><option value="0.9" ${S.settings.rate==0.9?'selected':''}>Normalnie</option><option value="1.05" ${S.settings.rate==1.05?'selected':''}>Szybko</option></select></label>
     <label class="row"><input type="checkbox" id="sAuto" ${S.settings.auto?'checked':''} style="width:auto"><span class="small">Czytaj hiszpańskie słowo automatycznie</span></label>
 </div>
@@ -1892,7 +2039,7 @@ A.settings=()=>{
   delegate(ov.body,{
     export:exportData,copyjson:async()=>{const t=exportText();try{await navigator.clipboard.writeText(t);toast('Skopiowano JSON')}catch{showExportModal(t)}},
     voice:()=>{speak('Hola, soy tu voz en español. ¿Cómo estás?');setTimeout(()=>{const e=$('#ttsRep');if(e)e.textContent=ttsReport()},1800)},
-    beep:()=>beep(),ttsrep:()=>{const e=$('#ttsRep');if(e)e.textContent=ttsReport()},
+    place:()=>runPlacement(),beep:()=>beep(),ttsrep:()=>{const e=$('#ttsRep');if(e)e.textContent=ttsReport()},
     fs:b=>{S.settings.fs=+b.dataset.v;applyFs();touch('core');$$('#fsSeg button').forEach(x=>x.classList.toggle('on',x===b))},
     import:async()=>{
       let txt=$('#impTxt').value.trim();const f=$('#impFile').files[0];
@@ -1908,7 +2055,7 @@ A.settings=()=>{
       try{localStorage.removeItem(LS_KEY)}catch{}await replaceAll(defState());closeOv();toast('Progres usunięty')}},
     save:()=>{
       const sd=$('#sStart').value;if(sd)S.start=sd;
-      S.settings.dir=$('#sDir').value;S.settings.rate=+$('#sRate').value;S.settings.auto=$('#sAuto').checked;S.settings.fast=$('#sFast').checked;
+      S.settings.dir=$('#sDir').value;S.settings.fcMode=$('#sMode').value;S.settings.rate=+$('#sRate').value;S.settings.auto=$('#sAuto').checked;S.settings.fast=$('#sFast').checked;
       touch('core');closeOv();toast('Zapisano ustawienia')}
   });
 };
@@ -1958,6 +2105,7 @@ async function boot(){
   try{await loadAll()}catch(e){cloudPending=false;showErr('wczytywanie: '+(e&&e.message));setStatus('local')}
   dirty.add('core');saveSoon();
   if($('#ov').hidden)render();else toast('Postęp z chmury wczytany');
+  maybeWelcome();
 }
 boot();
 
